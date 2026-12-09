@@ -10,33 +10,48 @@
 //     game_max_bytes: 50331648,
 //   }));
 //
-import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+// buildDossier walks the output directory, measures the game files, and returns the dossier the
+// grader reads. It is deterministic: the same tree yields the same JSON.
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
 
-export function buildDossier(outDir, opts) {
-  const gameDir = join(outDir, 'game');
-  const files = [];
-  let bytes = 0;
-  function walk(dir) {
-    for (const name of readdirSync(dir)) {
-      const p = join(dir, name);
-      const st = statSync(p);
-      if (st.isDirectory()) walk(p);
-      else { files.push(p); bytes += st.size; }
+export interface DossierOptions {
+  text_max_bytes: number;
+  screenshots: { max: number; max_bytes: number };
+  game_max_files: number;
+  game_max_bytes: number;
+}
+
+export interface Dossier {
+  game_dir: string;
+  files: { path: string; bytes: number }[];
+  total_bytes: number;
+  limits: DossierOptions;
+  ok: boolean;
+}
+
+export function buildDossier(outDir: string, limits: DossierOptions): Dossier {
+  const root = resolve(outDir);
+  const files: { path: string; bytes: number }[] = [];
+  let total = 0;
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.isFile()) {
+        const bytes = statSync(full).size;
+        files.push({ path: relative(root, full), bytes });
+        total += bytes;
+      }
     }
-  }
-  if (statSync(gameDir).isDirectory()) walk(gameDir);
+  };
+  walk(root);
+  files.sort((a, b) => a.path.localeCompare(b.path));
   return {
-    outDir,
-    gameDir,
-    fileCount: files.length,
-    totalBytes: bytes,
-    caps: {
-      text_max_bytes: opts.text_max_bytes,
-      screenshots: opts.screenshots,
-      game_max_files: opts.game_max_files,
-      game_max_bytes: opts.game_max_bytes,
-    },
-    withinCaps: files.length <= opts.game_max_files && bytes <= opts.game_max_bytes,
+    game_dir: root,
+    files,
+    total_bytes: total,
+    limits,
+    ok: files.length <= limits.game_max_files && total <= limits.game_max_bytes,
   };
 }

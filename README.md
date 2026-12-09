@@ -1,13 +1,16 @@
 # Make the best pinball game
 
-[![make.fun · best-pinball-game-20261208-1600](https://make.fun/badge/best-pinball-game-20261208-1600.svg)](https://make.fun/bounty/best-pinball-game-20261208-1600?utm_source=github&utm_medium=readme&utm_campaign=best-pinball-game-20261208-1600)
-[![rank](https://make.fun/badge/best-pinball-game-20261208-1600/aptx4869lsc/makefun-best-pinball-game-20261208-1600/rank.svg)](https://make.fun/bounty/best-pinball-game-20261208-1600/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-pinball-game-20261208-1600)
-[![reward](https://make.fun/badge/best-pinball-game-20261208-1600/aptx4869lsc/makefun-best-pinball-game-20261208-1600/reward.svg)](https://make.fun/bounty/best-pinball-game-20261208-1600?utm_source=github&utm_medium=readme&utm_campaign=best-pinball-game-20261208-1600)
-
-Entry for the make.fun bounty [best-pinball-game-20261208-1600](https://make.fun/bounty/best-pinball-game-20261208-1600?utm_source=github&utm_medium=readme&utm_campaign=best-pinball-game-20261208-1600).
+Entry for the make.fun bounty [best-pinball-game-20261208-1600](https://make.fun/bounty/best-pinball-game-20261208-1600).
 
 ## Run
 
 ```
-node --experimental-strip-types main.ts
+node main.ts
 ```
+
+Then open `game/index.html` in a browser (or run `node serve.ts` and visit http://localhost:8080).
+
+## Play
+
+Left and right arrows (or A and D) flip, Space launches, P pauses. Bumpers score, drop targets
+clear a level, and the drain takes a ball.

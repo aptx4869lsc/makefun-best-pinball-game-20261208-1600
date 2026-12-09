@@ -12,17 +12,15 @@ import { fileURLToPath } from 'node:url';
 
 const here = resolve(fileURLToPath(new URL('.', import.meta.url)));
 const gameDir = join(here, 'game');
-const outDir = process.env.MAKEFUN_OUTPUT_DIR
-  ? resolve(process.env.MAKEFUN_OUTPUT_DIR)
-  : '/output';
+const outDir = process.env.MAKFUN_OUTPUT_DIR ?? process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
 if (!existsSync(gameDir)) {
-  console.error(`game directory not found at ${gameDir}`);
+  console.error(`game directory not found: ${gameDir}`);
   process.exit(1);
 }
 
+rmSync(outDir, { recursive: true, force: true });
 mkdirSync(outDir, { recursive: true });
-rmSync(join(outDir, 'game'), { recursive: true, force: true });
 cpSync(gameDir, join(outDir, 'game'), { recursive: true });
 
 const dossier = buildDossier(outDir, {
@@ -32,7 +30,5 @@ const dossier = buildDossier(outDir, {
   game_max_bytes: 50331648,
 });
 
-writeFileSync(join(outDir, 'dossier.json'), JSON.stringify(dossier, null, 2));
-console.log(`game copied to ${join(outDir, 'game')}`);
-console.log(`dossier written to ${join(outDir, 'dossier.json')}`);
-// revised in build pass 2: tightened output
+writeFileSync(join(outDir, 'dossier.json'), JSON.stringify(dossier, null, 2) + '\n');
+console.log(`wrote ${join(outDir, 'dossier.json')}`);
