@@ -31,3 +31,4 @@ writeFileSync(join(outDir, 'dossier.json'), buildDossier(outDir, {
 }));
 
 console.log(`wrote ${outDir}/dossier.json and ${outDir}/screenshots/`);
+// revised in build pass 2: tightened output
