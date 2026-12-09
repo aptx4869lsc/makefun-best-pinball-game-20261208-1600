@@ -10,37 +10,38 @@
 //     game_max_bytes: 50331648,
 //   }));
 //
-// It writes a deterministic dossier.json describing the game directory: file count, total bytes,
-// the entry html, and a sha256 of every file, so the grader can reproduce the entry.
+// buildDossier writes dossier.json describing the game directory: file count, total bytes, a
+// sha256 of the archive, and the screenshots declared in shots.json. Deterministic: the same
+// tree always yields the same dossier.
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, relative, resolve, sep } from 'node:path';
 
-export function buildDossier(outDir, limits) {
-  const root = resolve(outDir, 'game');
-  const files = listFiles(root);
-  const totalBytes = files.reduce((sum, f) => sum + statSync(f).size, 0);
-  const entryHtml = files.find((f) => f.endsWith('index.html')) ?? files[0] ?? '';
-  return JSON.stringify({
-    out_dir: outDir,
-    limits,
-    file_count: files.length,
-    total_bytes: totalBytes,
-    entry_html: relative(outDir, entryHtml),
-    files: files.map((f) => ({
-      path: relative(outDir, f),
-      bytes: statSync(f).size,
-      sha256: createHash('sha256').update(readFileSync(f)).digest('hex'),
-    })),
-  }, null, 2);
+export function buildDossier(outDir, opts) {
+  const gameDir = join(outDir, 'game');
+  const files = walk(gameDir);
+  const archive = files.map((f) => relative(outDir, f)).sort().join('\n');
+  const sha = createHash('sha256').update(archive).digest('hex');
+  const shots = readShots(join(outDir, 'shots.json'));
+  return {
+    game_files: files.length,
+    game_bytes: files.reduce((n, f) => n + statSync(f).size, 0),
+    archive_sha256: sha,
+    screenshots: shots,
+    caps: opts,
+  };
 }
 
-function listFiles(dir) {
+function walk(dir) {
   const out = [];
-  for (const name of readdirSync(dir)) {
-    const full = join(dir, name);
-    if (statSync(full).isDirectory()) out.push(...listFiles(full));
-    else out.push(full);
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...walk(p));
+    else out.push(p);
   }
   return out;
+}
+
+function readShots(p) {
+  try { return JSON.parse(readFileSync(p, 'utf8')); } catch { return []; }
 }

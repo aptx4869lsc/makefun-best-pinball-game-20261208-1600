@@ -10,49 +10,41 @@ import { createRenderer, SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render
 const canvas = document.getElementById('game');
 const renderer = createRenderer(canvas);
 const input = createInput(window);
-
-const params = new URLSearchParams(location.search);
-const seed = Number(params.get('seed') ?? 1) || 1;
-const shot = params.get('shot');
-
-let world = createWorld(seed);
+const random = createRandom(1);
+let world = createWorld(random);
 let screen = SCREEN_TITLE;
 let last = performance.now();
-let acc = 0;
 
 function toTitle() {
-  world = createWorld(seed);
+  world = createWorld(random);
   screen = SCREEN_TITLE;
 }
 
-function toPlay() {
-  screen = SCREEN_PLAY;
-}
-
 function frame(now) {
-  const dt = Math.min(0.1, (now - last) / 1000);
-  last = now;
-  acc += dt;
-  let actions = 0;
-  while (acc >= STEP) {
-    acc -= STEP;
-    actions = world.step(STEP, input.held, input.takeActions() | actions);
-    if (screen === SCREEN_PLAY && (actions & EVENT_DRAIN)) {
-      if (world.state === STATE_OVER) {
-        screen = SCREEN_OVER;
-      } else {
-        screen = SCREEN_READY;
+  const actions = input.takeActions();
+  if (actions & ACTION_PAUSE) screen = screen === SCREEN_PLAY ? SCREEN_TITLE : SCREEN_PLAY;
+  if (screen === SCREEN_TITLE) {
+    if (actions & ACTION_LAUNCH) { world = createWorld(random); screen = SCREEN_PLAY; }
+  } else if (screen === SCREEN_PLAY) {
+    if (actions & ACTION_LAUNCH) world.launch();
+    let acc = (now - last) / 1000;
+    last = now;
+    if (acc > 0.25) acc = 0.25;
+    while (acc > 0) {
+      const dt = Math.min(STEP, acc);
+      const ev = world.step(dt, input.held);
+      acc -= dt;
+      if (ev & EVENT_DRAIN) {
+        if (world.state === STATE_OVER) screen = SCREEN_OVER;
+        else { world = createWorld(random); screen = SCREEN_TITLE; }
+        break;
       }
     }
+  } else if (screen === SCREEN_OVER) {
+    if (actions & ACTION_LAUNCH) toTitle();
   }
   renderer.draw(world, screen);
   requestAnimationFrame(frame);
 }
 
-input.destroy();
-window.addEventListener('keydown', (e) => {
-  if (screen === SCREEN_TITLE && e.code === 'Space') toPlay();
-  else if (screen === SCREEN_OVER && e.code === 'Space') toTitle();
-  else if (screen === SCREEN_READY && e.code === 'Space') toPlay();
-});
 requestAnimationFrame(frame);
