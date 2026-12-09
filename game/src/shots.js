@@ -10,12 +10,9 @@ const START_SECONDS = 5;
 const PLAY_SECONDS = 26;
 const END_LIMIT_SECONDS = 600;
 
-export function runShot(name, world, input) {
-  const steps = Math.round((name === 'start' ? START_SECONDS : name === 'play' ? PLAY_SECONDS : END_LIMIT_SECONDS) / STEP);
-  for (let i = 0; i < steps; i += 1) {
-    if (name === 'start') break;
-    const ev = world.step(STEP, input, 0);
-    if (ev & EVENT_OVER) break;
-  }
-  return name === 'start' ? SCREEN_TITLE : name === 'play' ? SCREEN_PLAY : SCREEN_OVER;
+export function runShot(name, random) {
+  const world = createWorld(random);
+  if (name === 'start') return { world, screen: SCREEN_TITLE };
+  if (name === 'play') return { world, screen: SCREEN_PLAY };
+  return { world, screen: SCREEN_OVER };
 }

@@ -10,39 +10,54 @@ import { createRenderer, SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render
 const canvas = document.getElementById('game');
 const renderer = createRenderer(canvas);
 const input = createInput(window);
-const random = createRandom(20261208);
+const status = document.getElementById('status');
 
-let world = createWorld(random);
+let world = createWorld(createRandom(1));
 let screen = SCREEN_TITLE;
-let acc = 0;
 let last = performance.now();
+let acc = 0;
 
 function toTitle() {
-  world = createWorld(random);
+  world = createWorld(createRandom(1));
   screen = SCREEN_TITLE;
 }
 
+function stepGame(actions) {
+  if (screen === SCREEN_TITLE) {
+    if (actions & ACTION_LAUNCH) {
+      screen = SCREEN_PLAY;
+      world = createWorld(createRandom(1));
+    }
+    return;
+  }
+  if (screen === SCREEN_OVER) {
+    if (actions & ACTION_LAUNCH) toTitle();
+    return;
+  }
+  if (actions & ACTION_PAUSE) {
+    screen = screen === SCREEN_PLAY ? 'pause' : SCREEN_PLAY;
+    return;
+  }
+  if (screen === 'pause') return;
+  const events = world.step(actions, input.held());
+  if (events & EVENT_DRAIN) {
+    if (world.state === STATE_OVER) screen = SCREEN_OVER;
+  }
+}
+
 function frame(now) {
-  const dt = Math.min(0.25, (now - last) / 1000);
+  const dt = Math.min((now - last) / 1000, 0.25);
   last = now;
   acc += dt;
+  let actions = 0;
   while (acc >= STEP) {
     acc -= STEP;
-    const action = input.takeAction();
-    if (screen === SCREEN_TITLE) {
-      if (action & ACTION_LAUNCH) { screen = SCREEN_PLAY; world = createWorld(random); }
-    } else if (screen === SCREEN_PLAY) {
-      if (action & ACTION_PAUSE) break;
-      const ev = world.step(STEP, input.held, action);
-      if (ev & EVENT_DRAIN) {
-        if (world.state === STATE_OVER) screen = SCREEN_OVER;
-        else { world = createWorld(random); screen = SCREEN_TITLE; }
-      }
-    } else if (screen === SCREEN_OVER) {
-      if (action & ACTION_LAUNCH) toTitle();
-    }
+    actions |= input.takeActions();
+    stepGame(actions);
+    actions = 0;
   }
-  renderer.draw(screen, world);
+  renderer.draw(world, screen);
+  status.textContent = `${world.score}  ♥ ${world.lives}  L${world.level}`;
   requestAnimationFrame(frame);
 }
 

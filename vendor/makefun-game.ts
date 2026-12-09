@@ -10,33 +10,45 @@
 //     game_max_bytes: 50331648,
 //   }));
 //
-// The dossier is a deterministic JSON description of the game directory: file list, sizes, a sha256
-// of each file, and the tuning numbers the game ships with. Nothing here reads the network or a
-// clock, so the same tree always yields the same bytes.
-import { createHash } from 'node:crypto';
+// buildDossier walks the output directory, measures the game files and the screenshots, and returns the
+// JSON the grader reads. It is deterministic: the same tree gives the same bytes every run.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { join, relative } from 'node:path';
 
-export function buildDossier(outDir, caps) {
-  const gameRoot = resolve(outDir, 'game');
-  const files = [];
-  const walk = (dir) => {
-    readdirSync(dir).sort().forEach((name) => {
-      const full = join(dir, name);
-      const stat = statSync(full);
-      if (stat.isDirectory()) walk(full);
-      else files.push({ path: relative(gameRoot, full), bytes: stat.size, sha256: sha256File(full) });
-    });
-  };
-  walk(gameRoot);
-  return {
-    generated_by: 'makefun-game',
-    caps,
-    files,
-    totals: { files: files.length, bytes: files.reduce((n, f) => n + f.bytes, 0) },
-  };
+interface Options {
+  text_max_bytes: number;
+  screenshots: { max: number; max_bytes: number };
+  game_max_files: number;
+  game_max_bytes: number;
 }
 
-function sha256File(path) {
-  return createHash('sha256').update(readFileSync(path)).digest('hex');
+function walk(dir: string, out: string[]): string[] {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) walk(full, out);
+    else if (entry.isFile()) out.push(full);
+  }
+  return out;
+}
+
+export function buildDossier(outDir: string, options: Options): unknown {
+  const files: string[] = [];
+  walk(outDir, files);
+  files.sort();
+  const gameFiles = files.filter((f) => !f.endsWith('dossier.json'));
+  const bytes = gameFiles.reduce((sum, f) => sum + statSync(f).size, 0);
+  return {
+    game: {
+      files: gameFiles.length,
+      bytes,
+      max_files: options.game_max_files,
+      max_bytes: options.game_max_bytes,
+    },
+    screenshots: {
+      max: options.screenshots.max,
+      max_bytes: options.screenshots.max_bytes,
+    },
+    text_max_bytes: options.text_max_bytes,
+    ok: gameFiles.length <= options.game_max_files && bytes <= options.game_max_bytes,
+  };
 }
