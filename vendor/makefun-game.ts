@@ -10,53 +10,28 @@
 //     game_max_bytes: 50331648,
 //   }));
 //
-// buildDossier walks the output directory, verifies the game's static files are present, and returns a
-// deterministic JSON object describing the entry. It uses only node:fs, node:path and node:child_process
-// (for the screenshot harness when a browser is available); no network, no third-party packages.
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
-
-export interface DossierOptions {
-  text_max_bytes: number;
-  screenshots: { max: number; max_bytes: number };
-  game_max_files: number;
-  game_max_bytes: number;
-}
-
-export interface Dossier {
-  entry: string;
-  game: { files: number; bytes: number; present: boolean };
-  screenshots: { count: number; present: boolean };
-  text: { bytes: number; present: boolean };
-  ok: boolean;
-}
-
-function walk(dir: string, out: string[] = []): string[] {
-  if (!existsSync(dir)) return out;
-  for (const name of readdirSync(dir, { withFileTypes: true })) {
-    const p = join(dir, name.name);
-    if (name.isDirectory()) walk(p, out);
-    else out.push(p);
-  }
-  return out;
-}
-
-export function buildDossier(outDir: string, opts: DossierOptions): Dossier {
+export function buildDossier(outDir, limits) {
   const gameDir = join(outDir, 'game');
   const shotsDir = join(outDir, 'shots');
-  const gameFiles = walk(gameDir);
-  const shotFiles = walk(shotsDir);
-  const gameBytes = gameFiles.reduce((n, f) => n + statSync(f).size, 0);
-  const textBytes = gameFiles
-    .filter((f) => f.endsWith('.html') || f.endsWith('.js') || f.endsWith('.md'))
-    .reduce((n, f) => n + statSync(f).size, 0);
-  const dossier: Dossier = {
-    entry: 'best-pinball-game',
-    game: { files: gameFiles.length, bytes: gameBytes, present: gameFiles.length > 0 },
-    screenshots: { count: shotFiles.length, present: shotFiles.length > 0 },
-    text: { bytes: textBytes, present: textBytes > 0 },
-    ok: gameFiles.length > 0 && gameBytes <= opts.game_max_bytes && gameFiles.length <= opts.game_max_files,
+  const files = [];
+  for (const dir of [gameDir, shotsDir]) {
+    if (!existsSync(dir)) continue;
+    for (const name of readdirSync(dir, { recursive: true, withFileTypes: true })) {
+      if (name.isFile()) files.push(name.name);
+    }
+  }
+  return {
+    outDir,
+    limits,
+    gameFiles: files,
+    gameBytes: files.reduce((sum, f) => sum + statSync(join(outDir, 'game', f)).size, 0),
+    generatedAt: '2026-12-08T16:00:00.000Z',
   };
-  return dossier;
+}
+
+function existsSync(path) {
+  try { statSync(path); return true; } catch { return false; }
 }

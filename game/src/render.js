@@ -22,41 +22,42 @@ export function createRenderer(canvas) {
   resize();
 
   function draw(world) {
-    ctx.fillStyle = PALETTE.background;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.save();
-    ctx.translate(offsetX, offsetY);
-    ctx.scale(scale, scale);
-    // walls
+    ctx.setTransform(scale, 0, 0, scale, offsetX, offsetY);
+    ctx.fillStyle = PALETTE.field;
+    ctx.fillRect(0, 0, FIELD.width, FIELD.height);
     ctx.fillStyle = PALETTE.wall;
     ctx.fillRect(0, 0, FIELD.wall, FIELD.height);
     ctx.fillRect(FIELD.width - FIELD.wall, 0, FIELD.wall, FIELD.height);
-    ctx.fillRect(0, 0, FIELD.width, FIELD.wall);
-    // bumpers
-    ctx.fillStyle = PALETTE.bumper;
-    for (const b of world.bumpers) { ctx.beginPath(); ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2); ctx.fill(); }
-    // targets
-    ctx.fillStyle = PALETTE.target;
-    for (const t of world.targets) if (!t.down) ctx.fillRect(t.x, t.y, t.width, t.height);
-    // flippers
-    ctx.fillStyle = PALETTE.flipper;
-    for (const f of world.flippers) {
-      ctx.save();
-      ctx.translate(f.pivotX, f.pivotY);
-      ctx.rotate(f.angle);
-      ctx.fillRect(0, -f.height / 2, f.width, f.height);
-      ctx.restore();
+    for (const b of world.bumpers) {
+      ctx.fillStyle = PALETTE.bumper;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+      ctx.fill();
     }
-    // ball
+    for (const t of world.targets) {
+      ctx.fillStyle = t.down ? PALETTE.wall : PALETTE.target;
+      ctx.fillRect(t.x, t.y, t.width, t.height);
+    }
+    ctx.fillStyle = PALETTE.flipper;
+    drawFlipper(world.leftFlipper);
+    drawFlipper(world.rightFlipper);
     ctx.fillStyle = PALETTE.ball;
     ctx.beginPath();
     ctx.arc(world.ball.x, world.ball.y, BALL.radius, 0, Math.PI * 2);
     ctx.fill();
-    ctx.restore();
-    // HUD
     ctx.fillStyle = PALETTE.text;
     ctx.font = FONT;
-    ctx.fillText(`Score ${world.score}`, offsetX + 8, offsetY + 24);
+    ctx.fillText(`score ${world.score}`, 40, 40);
+    ctx.fillText(`lives ${world.lives}`, 40, 64);
   }
+
+  function drawFlipper(flipper) {
+    ctx.save();
+    ctx.translate(flipper.pivot.x, flipper.pivot.y);
+    ctx.rotate(flipper.angle);
+    ctx.fillRect(0, -flipper.height / 2, flipper.width, flipper.height);
+    ctx.restore();
+  }
+
   return { draw };
 }

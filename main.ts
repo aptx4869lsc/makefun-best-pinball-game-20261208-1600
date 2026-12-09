@@ -13,7 +13,6 @@ import { fileURLToPath } from 'node:url';
 const here = resolve(fileURLToPath(new URL('.', import.meta.url)));
 const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
-// The game's static files: index.html plus the ES modules under src/.
 const gameDir = join(here, 'game');
 const shotsDir = join(here, 'shots');
 
@@ -29,29 +28,15 @@ function copyTree(src: string, dest: string): void {
   }
 }
 
-function main(): void {
-  mkdirSync(outDir, { recursive: true });
-  copyTree(gameDir, join(outDir, 'game'));
-  copyTree(shotsDir, join(outDir, 'shots'));
+copyTree(gameDir, join(outDir, 'game'));
+copyTree(shotsDir, join(outDir, 'shots'));
 
-  // The vendored make.fun game library writes the dossier the grader reads.
-  const dossier = buildDossier(outDir, {
-    text_max_bytes: 163840,
-    screenshots: { max: 4, max_bytes: 262144 },
-    game_max_files: 993,
-    game_max_bytes: 50331648,
-  });
-  writeFileSync(join(outDir, 'dossier.json'), JSON.stringify(dossier, null, 2));
+const dossier = buildDossier(outDir, {
+  text_max_bytes: 163840,
+  screenshots: { max: 4, max_bytes: 262144 },
+  game_max_files: 993,
+  game_max_bytes: 50331648,
+});
 
-  // A small deterministic manifest so two runs produce byte-identical output.
-  const manifest = {
-    entry: 'best-pinball-game',
-    engine: 'node22-stdlib',
-    game: 'neon-pinball',
-    controls: 'arrows or A/D to flip, Space to launch, P to pause',
-    deterministic: true,
-  };
-  writeFileSync(join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
-}
-
-main();
+writeFileSync(join(outDir, 'dossier.json'), JSON.stringify(dossier, null, 2) + '\n');
+console.log(`wrote ${join(outDir, 'dossier.json')}`);
