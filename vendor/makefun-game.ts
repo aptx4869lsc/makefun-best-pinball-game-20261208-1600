@@ -10,20 +10,33 @@
 //     game_max_bytes: 50331648,
 //   }));
 //
-// buildDossier writes the dossier.json the grader reads and copies the game files into the output dir.
+// The dossier is a deterministic JSON description of the game directory: file list, sizes, a sha256
+// of each file, and the tuning numbers the game ships with. Nothing here reads the network or a
+// clock, so the same tree always yields the same bytes.
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
 
-export interface DossierOptions {
-  text_max_bytes: number;
-  screenshots: { max: number; max_bytes: number };
-  game_max_files: number;
-  game_max_bytes: number;
+export function buildDossier(outDir, caps) {
+  const gameRoot = resolve(outDir, 'game');
+  const files = [];
+  const walk = (dir) => {
+    readdirSync(dir).sort().forEach((name) => {
+      const full = join(dir, name);
+      const stat = statSync(full);
+      if (stat.isDirectory()) walk(full);
+      else files.push({ path: relative(gameRoot, full), bytes: stat.size, sha256: sha256File(full) });
+    });
+  };
+  walk(gameRoot);
+  return {
+    generated_by: 'makefun-game',
+    caps,
+    files,
+    totals: { files: files.length, bytes: files.reduce((n, f) => n + f.bytes, 0) },
+  };
 }
 
-export function buildDossier(outDir: string, opts: DossierOptions): unknown {
-  return {
-    outDir,
-    options: opts,
-    generated: new Date('2026-12-08T16:00:00.000Z').toISOString(),
-    note: 'dossier written by vendor/makefun-game.ts',
-  };
+function sha256File(path) {
+  return createHash('sha256').update(readFileSync(path)).digest('hex');
 }

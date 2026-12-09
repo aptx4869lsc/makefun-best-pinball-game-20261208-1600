@@ -11,68 +11,54 @@ export const BALL = { radius: 9, gravity: 1500, restitution: 0.82, friction: 0.9
 export const FLIPPER = {
   width: 92,
   height: 14,
-  pivotX: 130,
-  pivotY: 660,
+  pivotY: 640,
+  leftX: 150,
+  rightX: 330,
   restAngle: 0.5,
   activeAngle: -0.5,
   speed: 22,
 };
 
-export const FLIPPER_R = {
-  width: 92,
-  height: 14,
-  pivotX: 350,
-  pivotY: 660,
-  restAngle: Math.PI - 0.5,
-  activeAngle: Math.PI + 0.5,
-  speed: 22,
-};
+export const FLIPPER_R = 8;
 
 export const BUMPER = {
   radius: 26,
-  restitution: 1.15,
+  kick: 420,
   points: 100,
-  positions: [
-    { x: 160, y: 300 },
-    { x: 320, y: 300 },
-    { x: 240, y: 220 },
+  layout: [
+    { x: 240, y: 250 },
+    { x: 150, y: 360 },
+    { x: 330, y: 360 },
   ],
 };
 
 export const TARGET = {
-  width: 40,
-  height: 12,
+  width: 44,
+  height: 14,
   points: 250,
-  positions: [
-    { x: 90, y: 420 },
-    { x: 150, y: 420 },
-    { x: 210, y: 420 },
-    { x: 270, y: 420 },
-    { x: 330, y: 420 },
-    { x: 390, y: 420 },
+  rows: [
+    { y: 470, count: 3 },
+    { y: 510, count: 3 },
   ],
 };
 
-export const LAUNCH = { speed: 1100, width: 40 };
+export const LAUNCH = { x: 440, width: 24, speed: 900, topY: 120 };
 
-export const LEVEL = { targetsToClear: 6, ballSpeedBonus: 1.05 };
+export const LEVEL = { targetsPerLevel: 6, bonusPerLevel: 5000 };
 
 export const LIVES = 3;
 
 export const PALETTE = {
   bg: '#0b0d16',
-  field: '#141a2e',
-  wall: '#2a3354',
+  wall: '#1e2436',
   ball: '#e8ecff',
-  flipper: '#ff4d6d',
-  flipperR: '#4dd2ff',
-  bumper: '#ffd166',
-  target: '#06d6a0',
-  targetHit: '#073b4c',
+  flipper: '#ff3d7f',
+  bumper: '#3dffb2',
+  target: '#ffd23d',
   text: '#e8ecff',
-  accent: '#ff4d6d',
+  accent: '#7a5cff',
 };
 
 export const FONT = '16px monospace';
 
-export const PLAYER = { name: 'YOU', score: 0, lives: LIVES };
+export const PLAYER = { name: 'NEON' };
