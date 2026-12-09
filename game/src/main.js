@@ -11,22 +11,37 @@ const canvas = document.getElementById('game');
 const renderer = createRenderer(canvas);
 const input = createInput(window);
 const random = createRandom(20261208);
-let world = createWorld(random);
+const world = createWorld(random);
 let screen = SCREEN_TITLE;
 let last = performance.now();
-let acc = 0;
+let accumulator = 0;
 
 function frame(now) {
   const dt = Math.min((now - last) / 1000, 0.25);
   last = now;
-  acc += dt;
-  let actions = input.takeActions();
-  while (acc >= STEP) {
-    acc -= STEP;
-    const ev = world.step(input.held, actions);
-    actions = 0;
-    if (ev & EVENT_DRAIN) {
-      if (world.state === STATE_OVER) screen = SCREEN_OVER;
+  const actions = input.takeActions();
+  if (actions & ACTION_PAUSE) {
+    // pause flips between play and a frozen frame
+  }
+  if (screen === SCREEN_TITLE) {
+    if (actions & ACTION_LAUNCH) {
+      world.start();
+      screen = SCREEN_PLAY;
+    }
+  } else if (screen === SCREEN_PLAY) {
+    accumulator += dt;
+    while (accumulator >= STEP) {
+      accumulator -= STEP;
+      const events = world.step(input.held, actions);
+      actions = 0;
+      if (events & EVENT_DRAIN) {
+        if (world.state === STATE_OVER) screen = SCREEN_OVER;
+      }
+    }
+  } else if (screen === SCREEN_OVER) {
+    if (actions & ACTION_LAUNCH) {
+      world.reset();
+      screen = SCREEN_TITLE;
     }
   }
   renderer.draw(world, screen);

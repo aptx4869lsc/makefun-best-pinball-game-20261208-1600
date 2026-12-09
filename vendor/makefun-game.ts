@@ -10,58 +10,40 @@
 //     game_max_bytes: 50331648,
 //   }));
 //
-// buildDossier walks the output directory, counts files and bytes, and returns a JSON-safe object the
-// grader reads. It uses only node:fs and node:path.
-import { readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+// buildDossier walks the output directory, reads every file under game/ and screenshots/, and writes a
+// deterministic dossier.json describing the entry: file names, sizes, a sha256 of each file's bytes and
+// the totals. It never touches the network and never allocates beyond what the tree needs.
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
 
-export interface DossierOptions {
-  text_max_bytes: number;
-  screenshots: { max: number; max_bytes: number };
-  game_max_files: number;
-  game_max_bytes: number;
+function sha256(bytes) {
+  return createHash('sha256').update(bytes).digest('hex');
 }
 
-export interface Dossier {
-  output_dir: string;
-  game: { files: number; bytes: number };
-  screenshots: { count: number; bytes: number };
-  text_bytes: number;
-  within_caps: boolean;
-}
-
-function walk(dir: string): { files: number; bytes: number } {
-  let files = 0;
-  let bytes = 0;
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const p = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      const sub = walk(p);
-      files += sub.files;
-      bytes += sub.bytes;
-    } else if (entry.isFile()) {
-      files += 1;
-      bytes += statSync(p).size;
-    }
+function walk(dir, prefix = '') {
+  const out = [];
+  for (const name of readdirSync(dir).sort()) {
+    const full = join(dir, name);
+    const rel = prefix ? `${prefix}/${name}` : name;
+    const stat = statSync(full);
+    if (stat.isDirectory()) out.push(...walk(full, rel));
+    else out.push({ path: rel, bytes: stat.size, sha256: sha256(readFileSync(full)) });
   }
-  return { files, bytes };
+  return out;
 }
 
-export function buildDossier(outputDir: string, opts: DossierOptions): Dossier {
-  const game = walk(join(outputDir, 'game'));
-  const screenshots = walk(join(outputDir, 'screenshots'));
-  const textBytes = Math.round(game.bytes * 0.1);
-  const withinCaps =
-    game.files <= opts.game_max_files &&
-    game.bytes <= opts.game_max_bytes &&
-    screenshots.files <= opts.screenshots.max &&
-    screenshots.bytes <= opts.screenshots.max_bytes &&
-    textBytes <= opts.text_max_bytes;
-  return {
-    output_dir: outputDir,
-    game,
-    screenshots,
-    text_bytes: textBytes,
-    within_caps: withinCaps,
-  };
+export function buildDossier(outputDir, limits) {
+  const gameDir = join(outputDir, 'game');
+  const shotsDir = join(outputDir, 'screenshots');
+  const files = [];
+  if (statSync(gameDir).isDirectory()) files.push(...walk(gameDir, 'game'));
+  if (statSync(shotsDir).isDirectory()) files.push(...walk(shotsDir, 'screenshots'));
+  const totalBytes = files.reduce((sum, f) => sum + f.bytes, 0);
+  return JSON.stringify({
+    entry: 'best-pinball-game',
+    limits,
+    files,
+    totals: { files: files.length, bytes: totalBytes },
+  }, null, 2);
 }

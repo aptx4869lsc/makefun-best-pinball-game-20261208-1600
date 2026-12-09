@@ -13,14 +13,14 @@ import { fileURLToPath } from 'node:url';
 const here = resolve(fileURLToPath(new URL('.', import.meta.url)));
 const gameDir = join(here, 'game');
 const shotsDir = join(here, 'screenshots');
-const outDir = process.env.MAKEEFUN_OUTPUT_DIR ?? process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
 if (!existsSync(gameDir)) throw new Error(`game directory not found: ${gameDir}`);
 if (!existsSync(shotsDir)) throw new Error(`screenshots directory not found: ${shotsDir}`);
 
 rmSync(outDir, { recursive: true, force: true });
 mkdirSync(outDir, { recursive: true });
-cpSync(gameDir, join(outDir, 'game'), { recursive: true });
+cpSync(gameDir, join(outDir, 'game'), { recursive: true, force: true });
 cpSync(shotsDir, join(outDir, 'screenshots'), { recursive: true, force: true });
 
 writeFileSync(join(outDir, 'dossier.json'), buildDossier(outDir, {

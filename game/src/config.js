@@ -11,40 +11,49 @@ export const BALL = { radius: 9, gravity: 1500, restitution: 0.82, friction: 0.9
 export const FLIPPER = {
   width: 92,
   height: 14,
-  left: { x: 132, y: 640, restAngle: 0.55, activeAngle: -0.55, speed: 24 },
-  right: { x: 348, y: 640, restAngle: 2.59, activeAngle: 1.04, speed: 24 },
+  leftX: 132,
+  rightX: 348,
+  pivotY: 640,
+  restAngle: 0.42,
+  activeAngle: -0.62,
+  speed: 22,
 };
 
-export const BUMPER = [
-  { x: 150, y: 250, radius: 26, kick: 420 },
-  { x: 330, y: 250, radius: 26, kick: 420 },
-  { x: 240, y: 170, radius: 30, kick: 480 },
-];
+export const BUMPER = {
+  radius: 26,
+  points: 100,
+  kick: 420,
+  positions: [
+    { x: 170, y: 250 },
+    { x: 310, y: 250 },
+    { x: 240, y: 170 },
+  ],
+};
 
 export const TARGET = {
-  count: 6,
-  width: 40,
-  height: 12,
-  y: 380,
-  startX: 90,
-  gap: 14,
+  width: 44,
+  height: 14,
+  points: 250,
+  rows: [
+    [96, 380], [164, 380], [232, 380], [300, 380], [368, 380], [436, 380],
+  ],
 };
 
-export const LAUNCH = { x: 440, width: 28, speed: 1100 };
+export const LAUNCH = { x: 240, width: 56, speed: 1150 };
 
-export const LEVEL = { targetsToClear: 6, ballSpeedBonus: 1.06 };
-export const LIVES = 3;
+export const LEVEL = { targetsPerLevel: 6, bonusPerLevel: 5000 };
+
+export const PLAYER = { lives: 3, startScore: 0 };
 
 export const PALETTE = {
-  bg: '#0b0d16',
+  backdrop: '#0b0d16',
   field: '#141a2e',
-  wall: '#3b4a7a',
-  ball: '#e8ecff',
-  flipper: '#ff4d6d',
-  bumper: '#41d6ff',
-  target: '#ffd166',
-  targetHit: '#7a5cff',
+  wall: '#3b4470',
+  ball: '#f4f7ff',
+  flipper: '#ff3d81',
+  bumper: '#22d3ee',
+  target: '#a3e635',
   text: '#e8ecff',
 };
 
-export const FONT = '16px monospace';
+export const FONT = 'bold 18px "Segoe UI", system-ui, sans-serif';
