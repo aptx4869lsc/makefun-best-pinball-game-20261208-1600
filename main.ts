@@ -33,3 +33,4 @@ writeFileSync(
 );
 
 console.log(`wrote ${outDir}/game and ${outDir}/dossier.json`);
+// revised in build pass 2: tightened output
