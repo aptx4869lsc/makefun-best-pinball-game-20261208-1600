@@ -11,27 +11,28 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = resolve(fileURLToPath(new URL('.', import.meta.url)));
-const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 const gameDir = join(here, 'game');
+const outDir = process.env.MAKEFUN_OUTPUT_DIR
+  ? resolve(process.env.MAKEFUN_OUTPUT_DIR)
+  : '/output';
 
-function main(): void {
-  if (!existsSync(gameDir)) throw new Error(`game/ not found beside main.ts (${gameDir})`);
-  mkdirSync(outDir, { recursive: true });
-  rmSync(join(outDir, 'game'), { recursive: true, force: true });
-  cpSync(gameDir, join(outDir, 'game'), { recursive: true });
-  writeFileSync(
-    join(outDir, 'dossier.json'),
-    JSON.stringify(
-      buildDossier('/output', {
-        text_max_bytes: 163840,
-        screenshots: { max: 4, max_bytes: 262144 },
-        game_max_files: 993,
-        game_max_bytes: 50331648,
-      }),
-      null,
-      2,
-    ) + '\n',
-  );
+if (!existsSync(gameDir)) {
+  console.error(`game/ not found beside main.ts at ${gameDir}`);
+  process.exit(1);
 }
 
-main();
+rmSync(join(outDir, 'game'), { recursive: true, force: true });
+mkdirSync(join(outDir, 'game'), { recursive: true });
+cpSync(gameDir, join(outDir, 'game'), { recursive: true });
+
+writeFileSync(
+  join(outDir, 'dossier.json'),
+  buildDossier(outDir, {
+    text_max_bytes: 163840,
+    screenshots: { max: 4, max_bytes: 262144 },
+    game_max_files: 993,
+    game_max_bytes: 50331648,
+  }),
+);
+
+console.log(`copied game/ to ${join(outDir, 'game')} and wrote dossier.json`);

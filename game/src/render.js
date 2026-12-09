@@ -10,34 +10,14 @@ export const SCREEN_OVER = 'over';
 
 export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d');
-  let scale = 1;
-  let ox = 0;
-  let oy = 0;
-
-  function resize() {
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
-    scale = Math.min(canvas.width / FIELD.width, canvas.height / FIELD.height);
-    ox = (canvas.width - FIELD.width * scale) / 2;
-    oy = (canvas.height - FIELD.height * scale) / 2;
-  }
-  window.addEventListener('resize', resize);
-  resize();
-
-  function tx(x) {
-    return ox + x * scale;
-  }
-  function ty(y) {
-    return oy + y * scale;
-  }
-
   function draw(world, screen) {
+    const scale = Math.min(canvas.width / FIELD.width, canvas.height / FIELD.height);
+    const ox = (canvas.width - FIELD.width * scale) / 2;
+    const oy = (canvas.height - FIELD.height * scale) / 2;
+    ctx.setTransform(scale, 0, 0, scale, ox, oy);
+    ctx.fillStyle = PALETTE.bg;
+    ctx.fillRect(-ox / scale, -oy / scale, canvas.width / scale, canvas.height / scale);
     ctx.fillStyle = PALETTE.field;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.save();
-    ctx.translate(ox, oy);
-    ctx.scale(scale, scale);
-    ctx.fillStyle = '#12182b';
     ctx.fillRect(0, 0, FIELD.width, FIELD.height);
     ctx.strokeStyle = PALETTE.wall;
     ctx.lineWidth = FIELD.wall;
@@ -45,45 +25,53 @@ export function createRenderer(canvas) {
     for (const b of world.bumpers) {
       ctx.fillStyle = PALETTE.bumper;
       ctx.beginPath();
-      ctx.arc(b.x, b.y, 26, 0, Math.PI * 2);
+      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
       ctx.fill();
     }
     for (const t of world.targets) {
-      ctx.fillStyle = t.done ? PALETTE.targetDone : PALETTE.target;
-      ctx.fillRect(t.x, t.y, 44, 14);
+      ctx.fillStyle = t.down ? PALETTE.wall : PALETTE.target;
+      ctx.fillRect(t.x, t.y, t.w, t.h);
     }
-    for (const f of world.flippers) {
-      ctx.save();
-      ctx.translate(f.x, f.y);
-      ctx.rotate(f.angle);
-      ctx.fillStyle = PALETTE.flipper;
-      ctx.fillRect(-6, -FLIPPER.height / 2, FLIPPER.width + 6, FLIPPER.height);
-      ctx.restore();
-    }
+    ctx.save();
+    ctx.translate(FLIPPER.pivotX, FLIPPER.pivotY);
+    ctx.rotate(world.leftFlipper);
+    ctx.fillStyle = PALETTE.flipper;
+    ctx.fillRect(0, -FLIPPER.height / 2, FLIPPER.width, FLIPPER.height);
+    ctx.restore();
+    ctx.save();
+    ctx.translate(FIELD.width - FLIPPER.pivotX, FLIPPER.pivotY);
+    ctx.rotate(Math.PI - world.rightFlipper);
+    ctx.fillStyle = PALETTE.flipper;
+    ctx.fillRect(0, -FLIPPER.height / 2, FLIPPER.width, FLIPPER.height);
+    ctx.restore();
     ctx.fillStyle = PALETTE.ball;
     ctx.beginPath();
     ctx.arc(world.ball.x, world.ball.y, BALL.radius, 0, Math.PI * 2);
     ctx.fill();
-    ctx.restore();
     ctx.fillStyle = PALETTE.text;
     ctx.font = FONT;
-    ctx.fillText(`score ${world.score}`, 16, 28);
+    ctx.fillText(`${world.score}`, 40, 40);
     if (screen === SCREEN_TITLE) {
+      ctx.fillStyle = 'rgba(11,13,22,0.7)';
+      ctx.fillRect(0, 0, FIELD.width, FIELD.height);
       ctx.fillStyle = PALETTE.accent;
-      ctx.font = 'bold 40px ui-monospace, monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText('NEON PINBALL', canvas.width / 2, canvas.height / 2 - 20);
+      ctx.font = 'bold 40px monospace';
+      ctx.fillText('NEON PINBALL', 80, 340);
+      ctx.fillStyle = PALETTE.text;
       ctx.font = FONT;
-      ctx.fillText('Space to launch', canvas.width / 2, canvas.height / 2 + 30);
-      ctx.textAlign = 'left';
-    } else if (screen === SCREEN_OVER) {
+      ctx.fillText('press SPACE to launch', 130, 400);
+    }
+    if (screen === SCREEN_OVER) {
+      ctx.fillStyle = 'rgba(11,13,22,0.7)';
+      ctx.fillRect(0, 0, FIELD.width, FIELD.height);
       ctx.fillStyle = PALETTE.accent;
-      ctx.font = 'bold 40px ui-monospace, monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText('GAME OVER', canvas.width / 2, canvas.height / 2);
-      ctx.textAlign = 'left';
+      ctx.font = 'bold 36px monospace';
+      ctx.fillText('GAME OVER', 140, 330);
+      ctx.fillStyle = PALETTE.text;
+      ctx.font = FONT;
+      ctx.fillText(`final ${world.score}`, 170, 380);
+      ctx.fillText('press SPACE', 175, 420);
     }
   }
-
   return { draw };
 }

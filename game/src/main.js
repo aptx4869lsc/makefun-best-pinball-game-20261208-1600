@@ -10,39 +10,28 @@ import { createRenderer, SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render
 const canvas = document.getElementById('game');
 const renderer = createRenderer(canvas);
 const input = createInput(window);
-let world = createWorld(1);
+const world = createWorld(1);
 let screen = SCREEN_TITLE;
 let last = performance.now();
-
-function toPlay() {
-  world = createWorld(1);
-  screen = SCREEN_PLAY;
-}
+let acc = 0;
 
 function frame(now) {
-  const actions = input.takeActions();
-  if (screen === SCREEN_TITLE) {
-    if (actions & ACTION_LAUNCH) toPlay();
-  } else if (screen === SCREEN_PLAY) {
-    if (actions & ACTION_PAUSE) {
-      screen = SCREEN_TITLE;
-    } else {
-      let budget = (now - last) / 1000;
-      last = now;
-      if (budget > 0.25) budget = 0.25;
-      while (budget > 0) {
-        const n = Math.min(5, Math.ceil(budget / STEP));
-        for (let i = 0; i < n; i++) {
-          world.step(input.held, STEP);
-          budget -= STEP;
-          if (world.state === STATE_OVER) break;
-        }
-        if (world.state === STATE_OVER) break;
-      }
+  const dt = Math.min((now - last) / 1000, 0.25);
+  last = now;
+  acc += dt;
+  while (acc >= STEP) {
+    acc -= STEP;
+    const action = input.takeAction();
+    if (screen === SCREEN_TITLE && (action & ACTION_LAUNCH)) {
+      screen = SCREEN_PLAY;
+    } else if (screen === SCREEN_PLAY) {
+      if (action & ACTION_PAUSE) world.paused = !world.paused;
+      world.step(STEP, input.held, action);
       if (world.state === STATE_OVER) screen = SCREEN_OVER;
+    } else if (screen === SCREEN_OVER && (action & ACTION_LAUNCH)) {
+      world.reset();
+      screen = SCREEN_PLAY;
     }
-  } else if (screen === SCREEN_OVER) {
-    if (actions & ACTION_LAUNCH) toPlay();
   }
   renderer.draw(world, screen);
   requestAnimationFrame(frame);
