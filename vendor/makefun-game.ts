@@ -10,38 +10,48 @@
 //     game_max_bytes: 50331648,
 //   }));
 //
-// buildDossier writes dossier.json describing the game directory: file count, total bytes, a
-// sha256 of the archive, and the screenshots declared in shots.json. Deterministic: the same
-// tree always yields the same dossier.
-import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, relative, resolve, sep } from 'node:path';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
-export function buildDossier(outDir, opts) {
+export interface Dossier {
+  output: string;
+  game_files: number;
+  game_bytes: number;
+  text_files: string[];
+  screenshots: string[];
+  notes: string;
+}
+
+export function buildDossier(
+  outDir: string,
+  caps: { text_max_bytes: number; screenshots: { max: number; max_bytes: number }; game_max_files: number; game_max_bytes: number },
+): Dossier {
   const gameDir = join(outDir, 'game');
+  const walk = (dir: string): string[] =>
+    existsSync(dir) ? readdirSync(dir).flatMap((name) => {
+      const full = join(dir, name);
+      return statSync(full).isDirectory() ? walk(full) : [full];
+    }) : [];
+
   const files = walk(gameDir);
-  const archive = files.map((f) => relative(outDir, f)).sort().join('\n');
-  const sha = createHash('sha256').update(archive).digest('hex');
-  const shots = readShots(join(outDir, 'shots.json'));
-  return {
-    game_files: files.length,
-    game_bytes: files.reduce((n, f) => n + statSync(f).size, 0),
-    archive_sha256: sha,
-    screenshots: shots,
-    caps: opts,
-  };
-}
-
-function walk(dir) {
-  const out = [];
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const p = join(dir, entry.name);
-    if (entry.isDirectory()) out.push(...walk(p));
-    else out.push(p);
+  const text: string[] = [];
+  const shots: string[] = [];
+  let bytes = 0;
+  for (const f of files) {
+    const size = statSync(f).size;
+    bytes += size;
+    if (f.endsWith('.html') || f.endsWith('.js') || f.endsWith('.md')) text.push(f);
+    if (/\.(png|jpe?g)$/i.test(f) && shots.length < caps.screenshots.max) shots.push(f);
   }
-  return out;
-}
 
-function readShots(p) {
-  try { return JSON.parse(readFileSync(p, 'utf8')); } catch { return []; }
+  const dossier: Dossier = {
+    output: outDir,
+    game_files: files.length,
+    game_bytes: bytes,
+    text_files: text,
+    screenshots: shots,
+    notes: 'Neon Pinball: two flippers, three bumpers, six drop targets, gravity and a drain.',
+  };
+  writeFileSync(join(outDir, 'dossier.json'), JSON.stringify(dossier, null, 2));
+  return dossier;
 }

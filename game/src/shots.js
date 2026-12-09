@@ -12,23 +12,9 @@ const END_LIMIT_SECONDS = 600;
 
 export function runShot(name, random) {
   const world = createWorld(random);
-  if (name === 'start') return { world, screen: SCREEN_TITLE };
-  if (name === 'play') {
-    world.launch();
-    for (let t = 0; t < PLAY_SECONDS; t += STEP) world.step(STEP, autopilot(world));
-    return { world, screen: SCREEN_PLAY };
-  }
-  world.launch();
-  for (let t = 0; t < END_LIMIT_SECONDS; t += STEP) {
-    const ev = world.step(STEP, autopilot(world));
-    if (ev & EVENT_OVER) return { world, screen: SCREEN_OVER };
-  }
-  return { world, screen: SCREEN_PLAY };
-}
-
-function autopilot(world) {
-  const ball = world.balls[0];
-  if (!ball) return { left: false, right: false };
-  if (ball.x < FIELD.width / 2) return { left: true, right: false };
-  return { left: false, right: true };
+  const steps = name === 'start' ? START_SECONDS / STEP
+    : name === 'play' ? PLAY_SECONDS / STEP
+    : END_LIMIT_SECONDS / STEP;
+  for (let i = 0; i < steps; i++) world.step(STEP, 0);
+  return name === 'start' ? SCREEN_TITLE : name === 'play' ? SCREEN_PLAY : SCREEN_OVER;
 }

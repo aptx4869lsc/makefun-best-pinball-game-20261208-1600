@@ -21,75 +21,66 @@ export function createRenderer(canvas) {
   window.addEventListener('resize', resize);
   resize();
 
-  function tx(x) { return (x - FIELD.width / 2) * scale + canvas.width / 2; }
-  function ty(y) { return (y - FIELD.height / 2) * scale + canvas.height / 2; }
+  function draw(world, screen) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = PALETTE.bg;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const ox = (canvas.width - FIELD.width * scale) / 2;
+    const oy = (canvas.height - FIELD.height * scale) / 2;
+    ctx.setTransform(scale, 0, 0, scale, ox, oy);
 
-  function drawWorld(world) {
-    ctx.fillStyle = PALETTE.field;
-    ctx.fillRect(tx(0), ty(0), FIELD.width * scale, FIELD.height * scale);
     ctx.fillStyle = PALETTE.wall;
-    ctx.fillRect(tx(0), ty(0), FIELD.wall * scale, FIELD.height * scale);
-    ctx.fillRect(tx(FIELD.width - FIELD.wall), ty(0), FIELD.wall * scale, FIELD.height * scale);
-    ctx.fillRect(tx(0), ty(0), FIELD.width * scale, FIELD.wall * scale);
+    ctx.fillRect(0, 0, FIELD.wall, FIELD.height);
+    ctx.fillRect(FIELD.width - FIELD.wall, 0, FIELD.wall, FIELD.height);
+    ctx.fillRect(0, 0, FIELD.width, FIELD.wall);
+
     for (const b of world.bumpers) {
       ctx.fillStyle = PALETTE.bumper;
       ctx.beginPath();
-      ctx.arc(tx(b.x), ty(b.y), b.r * scale, 0, Math.PI * 2);
+      ctx.arc(b.x, b.y, 26, 0, Math.PI * 2);
       ctx.fill();
     }
     for (const t of world.targets) {
-      if (t.down) continue;
-      ctx.fillStyle = PALETTE.target;
-      ctx.fillRect(tx(t.x), ty(t.y), t.width * scale, t.height * scale);
+      ctx.fillStyle = t.down ? PALETTE.wall : PALETTE.target;
+      ctx.fillRect(t.x, t.y, 44, 14);
     }
-    for (const f of world.flippers) {
-      ctx.save();
-      ctx.translate(tx(f.pivot.x), ty(f.pivot.y));
-      ctx.rotate(f.angle);
-      ctx.fillStyle = PALETTE.flipper;
-      ctx.fillRect(0, -FLIPPER.height * scale / 2, FLIPPER.width * scale, FLIPPER.height * scale);
-      ctx.beginPath();
-      ctx.arc(0, 0, FLIPPER_R * scale, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-    for (const ball of world.balls) {
-      ctx.fillStyle = PALETTE.ball;
-      ctx.beginPath();
-      ctx.arc(tx(ball.x), ty(ball.y), BALL.radius * scale, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
 
-  function drawHUD(world) {
+    ctx.save();
+    ctx.translate(world.flippers.left.x, world.flippers.left.y);
+    ctx.rotate(world.flippers.left.angle);
+    ctx.fillStyle = PALETTE.flipper;
+    ctx.fillRect(0, -7, FLIPPER.width, 14);
+    ctx.restore();
+    ctx.save();
+    ctx.translate(world.flippers.right.x, world.flippers.right.y);
+    ctx.rotate(world.flippers.right.angle);
+    ctx.fillStyle = PALETTE.flipper;
+    ctx.fillRect(0, -7, FLIPPER.width, 14);
+    ctx.restore();
+
+    ctx.fillStyle = PALETTE.ball;
+    ctx.beginPath();
+    ctx.arc(world.ball.x, world.ball.y, BALL.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = PALETTE.text;
     ctx.font = FONT;
-    ctx.textAlign = 'left';
-    ctx.fillText(`SCORE ${world.score}`, tx(FIELD.wall + 8), ty(FIELD.wall + 20));
-    ctx.fillText(`LIVES ${world.lives}`, tx(FIELD.width - FIELD.wall - 90), ty(FIELD.wall + 20));
-    ctx.fillText(`LEVEL ${world.level}`, tx(FIELD.width / 2 - 30), ty(FIELD.wall + 20));
+    ctx.fillText(`SCORE ${world.score}   LIVES ${world.lives}`, 16, 24);
+    if (screen === SCREEN_TITLE) panel('NEON PINBALL', 'Space to launch');
+    if (screen === SCREEN_OVER) panel('GAME OVER', 'Space to restart');
   }
 
-  function drawPanel(title, body) {
-    ctx.fillStyle = 'rgba(11,13,22,0.82)';
-    ctx.fillRect(tx(0), ty(0), FIELD.width * scale, FIELD.height * scale);
+  function panel(title, sub) {
+    ctx.fillStyle = 'rgba(11,13,22,0.72)';
+    ctx.fillRect(canvas.width / 2 - 140, canvas.height / 2 - 60, 280, 120);
     ctx.fillStyle = PALETTE.text;
     ctx.textAlign = 'center';
-    ctx.font = '28px monospace';
-    ctx.fillText(title, tx(FIELD.width / 2), ty(FIELD.height / 2 - 40));
-    ctx.font = FONT;
-    ctx.fillText(body, tx(FIELD.width / 2), ty(FIELD.height / 2 + 10));
+    ctx.fillText(title, canvas.width / 2, canvas.height / 2 - 10);
+    ctx.font = '13px system-ui, sans-serif';
+    ctx.fillText(sub, canvas.width / 2, canvas.height / 2 + 18);
+    ctx.textAlign = 'left';
   }
 
-  return {
-    draw(world, screen) {
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.fillStyle = PALETTE.bg;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      drawWorld(world);
-      drawHUD(world);
-      if (screen === SCREEN_TITLE) drawPanel('NEON PINBALL', 'Space to launch');
-      else if (screen === SCREEN_OVER) drawPanel('GAME OVER', `Score ${world.score} — Space to restart`);
-    },
-  };
+  return { draw };
 }
