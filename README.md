@@ -1,17 +1,13 @@
 # Make the best pinball game
 
-Entry for the make.fun bounty [best-pinball-game-20261208-1600](https://make.fun/bounty/best-pinball-game-20261208-1600).
+[![make.fun · best-pinball-game-20261208-1600](https://make.fun/badge/best-pinball-game-20261208-1600.svg)](https://make.fun/bounty/best-pinball-game-20261208-1600?utm_source=github&utm_medium=readme&utm_campaign=best-pinball-game-20261208-1600)
+[![rank](https://make.fun/badge/best-pinball-game-20261208-1600/aptx4869lsc/makefun-best-pinball-game-20261208-1600/rank.svg)](https://make.fun/bounty/best-pinball-game-20261208-1600/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-pinball-game-20261208-1600)
+[![reward](https://make.fun/badge/best-pinball-game-20261208-1600/aptx4869lsc/makefun-best-pinball-game-20261208-1600/reward.svg)](https://make.fun/bounty/best-pinball-game-20261208-1600?utm_source=github&utm_medium=readme&utm_campaign=best-pinball-game-20261208-1600)
+
+Entry for the make.fun bounty [best-pinball-game-20261208-1600](https://make.fun/bounty/best-pinball-game-20261208-1600?utm_source=github&utm_medium=readme&utm_campaign=best-pinball-game-20261208-1600).
 
 ## Run
 
 ```
-node main.ts
+node --experimental-strip-types main.ts
 ```
-
-Then open `output/game/index.html` in a browser, or serve the repository locally:
-
-```
-node serve.ts
-```
-
-and open http://localhost:8080.
