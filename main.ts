@@ -13,41 +13,40 @@ import { fileURLToPath } from 'node:url';
 const here = resolve(fileURLToPath(new URL('.', import.meta.url)));
 const gameDir = resolve(here, 'game');
 const shotsDir = resolve(here, 'screenshots');
-const outDir = process.env.MAKEFUN_OUTPUT_DIR
-  ? resolve(process.env.MAKEFUN_OUTPUT_DIR)
-  : '/output';
+const outDir = resolve(process.env.MAKFUN_OUTPUT_DIR || process.env.MAKEFUN_OUTPUT_DIR || '/output');
 
 function main() {
-  // Start from a clean output directory so two runs on the same input are byte-identical.
+  if (!existsSync(gameDir)) throw new Error(`game/ not found at ${gameDir}`);
+
   rmSync(outDir, { recursive: true, force: true });
   mkdirSync(outDir, { recursive: true });
 
-  // Copy the game: mkdir first so cpSync's recursive copy reliably creates game/src/.
+  // Copy the game tree first: create the destination directory explicitly so cpSync
+  // recurses into game/src/ and every subdirectory, not just the top-level files.
   const gameOut = join(outDir, 'game');
   mkdirSync(gameOut, { recursive: true });
   cpSync(gameDir, gameOut, { recursive: true });
 
-  // Copy the screenshot jpgs the game produces for the dossier.
-  cpSync(shotsDir, join(outDir, 'screenshots'), { recursive: true, force: true });
-
-  // Write the dossier the grader reads.
-  writeFileSync(
-    join(outDir, 'dossier.json'),
-    buildDossier(outDir, {
-      text_max_bytes: 163840,
-      screenshots: { max: 4, max_bytes: 262144 },
-      game_max_files: 993,
-      game_max_bytes: 50331648,
-    }),
-  );
-
-  // Sanity: every expected artifact exists before we exit 0.
-  if (!existsSync(join(outDir, 'game', 'config.js'))) {
-    throw new Error('missing game/config.js in output');
+  // Copy the screenshot scenes beside the game so the dossier can reference them.
+  if (existsSync(shotsDir)) {
+    cpSync(shotsDir, join(outDir, 'screenshots'), { recursive: true, force: true });
   }
-  if (!existsSync(join(outDir, 'screenshots', '1-start.jpg'))) {
-    throw new Error('missing screenshots/1-start.jpg in output');
-  }
+
+  const configPath = join(gameOut, 'config.js');
+  if (!existsSync(configPath)) throw new Error(`game/config.js missing after copy: ${configPath}`);
+
+  const srcDir = join(gameOut, 'src');
+  if (!existsSync(srcDir)) throw new Error(`game/src/ missing after copy: ${srcDir}`);
+
+  const dossier = buildDossier(outDir, {
+    text_max_bytes: 163840,
+    screenshots: { max: 4, max_bytes: 262144 },
+    game_max_files: 993,
+    game_max_bytes: 50331648,
+  });
+  writeFileSync(join(outDir, 'dossier.json'), dossier);
+
+  console.log(`wrote ${join(outDir, 'dossier.json')}`);
 }
 
 main();

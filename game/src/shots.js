@@ -10,10 +10,24 @@ const START_SECONDS = 5;
 const PLAY_SECONDS = 26;
 const END_LIMIT_SECONDS = 600;
 
-export function shotFrame(name, seed) {
-  const steps = name === 'start' ? START_SECONDS / STEP
-    : name === 'play' ? PLAY_SECONDS / STEP
-    : END_LIMIT_SECONDS / STEP;
-  // The real game loop drives the world; the renderer draws the final frame.
-  return { name, seed, steps };
+export function runShot(name, world, renderer) {
+  if (name === 'start') {
+    renderer.draw(world, SCREEN_TITLE);
+    return;
+  }
+  if (name === 'play') {
+    for (let i = 0; i < PLAY_SECONDS / STEP; i++) world.step(false, false);
+    renderer.draw(world, SCREEN_PLAY);
+    return;
+  }
+  if (name === 'end') {
+    let t = 0;
+    while (world.state !== EVENT_OVER && t < END_LIMIT_SECONDS) {
+      world.step(false, false);
+      t += STEP;
+    }
+    renderer.draw(world, SCREEN_OVER);
+    return;
+  }
+  renderer.draw(world, SCREEN_TITLE);
 }
