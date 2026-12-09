@@ -38,3 +38,4 @@ writeFileSync(
 );
 
 console.log('wrote ' + join(outDir, 'game') + ' and dossier.json');
+// revised in build pass 2: tightened output
