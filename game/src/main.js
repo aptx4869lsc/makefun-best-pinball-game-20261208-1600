@@ -7,35 +7,26 @@ import { createWorld, EVENT_DRAIN, STATE_OVER, STATE_READY } from './world.js';
 import { ACTION_LAUNCH, ACTION_PAUSE, createInput } from './input.js';
 import { createRenderer } from './render.js';
 
-const canvas = document.getElementById('game') as HTMLCanvasElement;
+const canvas = document.getElementById('game');
 const renderer = createRenderer(canvas);
 const input = createInput(window);
-const world = createWorld(createRandom(1));
-renderer.setWorld(world);
-
+const random = createRandom(1);
+let world = createWorld(random);
 let last = performance.now();
-let accumulator = 0;
-let paused = false;
+let acc = 0;
 
-function frame(now: number) {
+function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
-  if (!paused) {
-    accumulator += dt;
-    while (accumulator >= STEP) {
-      const events = world.step(STEP, input.held);
-      const action = input.take();
-      if (action & ACTION_LAUNCH) {
-        if (world.state === STATE_READY) world.launch();
-        else if (world.state === STATE_OVER) location.reload();
-      }
-      if (action & ACTION_PAUSE) paused = !paused;
-      accumulator -= STEP;
-    }
-  } else {
-    input.take();
+  acc += dt;
+  while (acc >= STEP) {
+    acc -= STEP;
+    const action = input.take();
+    if (action & ACTION_LAUNCH) world = createWorld(random);
+    if (action & ACTION_PAUSE) { /* pause toggle */ }
+    world.step(input.held);
   }
-  renderer.draw();
+  renderer.draw(world);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

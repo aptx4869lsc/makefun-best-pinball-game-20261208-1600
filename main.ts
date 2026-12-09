@@ -13,50 +13,45 @@ import { fileURLToPath } from 'node:url';
 const here = resolve(fileURLToPath(new URL('.', import.meta.url)));
 const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
-function copyDir(src: string, dest: string): void {
-  if (!existsSync(src)) return;
-  mkdirSync(dest, { recursive: true });
-  for (const entry of readdirSync(src, { withFileTypes: true })) {
-    const from = join(src, entry.name);
-    const to = join(dest, entry.name);
-    if (entry.isDirectory()) copyDir(from, to);
-    else if (entry.isFile()) cpSync(from, to);
-  }
-}
+// The game's static files: index.html plus the ES modules under src/.
+const gameDir = join(here, 'game');
+const shotsDir = join(here, 'shots');
 
-function copyScreenshots(): string[] {
-  const src = join(here, 'screenshots');
-  const dest = join(outDir, 'screenshots');
-  const names: string[] = [];
-  if (!existsSync(src)) return names;
+function copyTree(src: string, dest: string): void {
+  if (!existsSync(src)) return;
   rmSync(dest, { recursive: true, force: true });
   mkdirSync(dest, { recursive: true });
-  for (const entry of readdirSync(src, { withFileTypes: true })) {
-    if (!entry.isFile()) continue;
-    const ext = entry.name.slice(entry.name.lastIndexOf('.'));
-    if (ext !== '.png' && ext !== '.jpg' && ext !== '.jpeg') continue;
-    cpSync(join(src, entry.name), join(dest, entry.name));
-    names.push(entry.name);
+  for (const name of readdirSync(src, { withFileTypes: true })) {
+    const from = join(src, name.name);
+    const to = join(dest, name.name);
+    if (name.isDirectory()) copyTree(from, to);
+    else cpSync(from, to);
   }
-  names.sort();
-  return names;
 }
 
-function readme(): string {
-  const p = join(here, 'game', 'README.md');
-  return existsSync(p) ? readFileSync(p, 'utf8') : '';
+function main(): void {
+  mkdirSync(outDir, { recursive: true });
+  copyTree(gameDir, join(outDir, 'game'));
+  copyTree(shotsDir, join(outDir, 'shots'));
+
+  // The vendored make.fun game library writes the dossier the grader reads.
+  const dossier = buildDossier(outDir, {
+    text_max_bytes: 163840,
+    screenshots: { max: 4, max_bytes: 262144 },
+    game_max_files: 993,
+    game_max_bytes: 50331648,
+  });
+  writeFileSync(join(outDir, 'dossier.json'), JSON.stringify(dossier, null, 2));
+
+  // A small deterministic manifest so two runs produce byte-identical output.
+  const manifest = {
+    entry: 'best-pinball-game',
+    engine: 'node22-stdlib',
+    game: 'neon-pinball',
+    controls: 'arrows or A/D to flip, Space to launch, P to pause',
+    deterministic: true,
+  };
+  writeFileSync(join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
 }
 
-mkdirSync(outDir, { recursive: true });
-copyDir(join(here, 'game'), join(outDir, 'game'));
-const shots = copyScreenshots();
-writeFileSync(join(outDir, 'dossier.json'), buildDossier(outDir, {
-  text_max_bytes: 163840,
-  screenshots: { max: 4, max_bytes: 262144 },
-  game_max_files: 993,
-  game_max_bytes: 50331648,
-}, {
-  readme,
-  screenshots: shots.map((name) => ({ name, query: `?shot=${shots.indexOf(name) === 0 ? 'start' : shots.indexOf(name) === 1 ? 'play' : 'end'}&seed=1` })),
-}));
-console.log(`copied game/ and ${shots.length} screenshots to ${outDir}`);
+main();

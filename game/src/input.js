@@ -5,25 +5,22 @@
 export const ACTION_LAUNCH = 1;
 export const ACTION_PAUSE = 2;
 
-export function createInput(target: HTMLElement): { held: { left: boolean; right: boolean }; take: () => number } {
+export function createInput(target) {
   const held = { left: false, right: false };
   let queued = 0;
-  const onKeyDown = (e: KeyboardEvent) => {
+  const onKeyDown = (e) => {
     if (e.repeat) return;
     switch (e.code) {
       case 'ArrowLeft': case 'KeyA': held.left = true; break;
       case 'ArrowRight': case 'KeyD': held.right = true; break;
-      case 'Space': case 'Enter': queued |= ACTION_LAUNCH; break;
-      case 'KeyP': case 'Escape': queued |= ACTION_PAUSE; break;
-      default: return;
+      case 'Space': queued |= ACTION_LAUNCH; break;
+      case 'KeyP': queued |= ACTION_PAUSE; break;
     }
-    e.preventDefault();
   };
-  const onKeyUp = (e: KeyboardEvent) => {
+  const onKeyUp = (e) => {
     switch (e.code) {
       case 'ArrowLeft': case 'KeyA': held.left = false; break;
       case 'ArrowRight': case 'KeyD': held.right = false; break;
-      default: return;
     }
   };
   target.addEventListener('keydown', onKeyDown);
