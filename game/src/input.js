@@ -11,49 +11,28 @@ export function createInput(target) {
   const onKeyDown = (e) => {
     if (e.repeat) return;
     switch (e.code) {
-      case 'ArrowLeft':
-      case 'KeyA':
-        held.left = true;
-        break;
-      case 'ArrowRight':
-      case 'KeyD':
-        held.right = true;
-        break;
-      case 'Space':
-        queued |= ACTION_LAUNCH;
-        e.preventDefault();
-        break;
-      case 'KeyP':
-        queued |= ACTION_PAUSE;
-        break;
-      default:
-        break;
+      case 'ArrowLeft': case 'KeyA': held.left = true; break;
+      case 'ArrowRight': case 'KeyD': held.right = true; break;
+      case 'Space': queued |= ACTION_LAUNCH; break;
+      case 'KeyP': case 'Escape': queued |= ACTION_PAUSE; break;
+      default: return;
     }
+    e.preventDefault();
   };
   const onKeyUp = (e) => {
     switch (e.code) {
-      case 'ArrowLeft':
-      case 'KeyA':
-        held.left = false;
-        break;
-      case 'ArrowRight':
-      case 'KeyD':
-        held.right = false;
-        break;
-      default:
-        break;
+      case 'ArrowLeft': case 'KeyA': held.left = false; break;
+      case 'ArrowRight': case 'KeyD': held.right = false; break;
+      default: return;
     }
+    e.preventDefault();
   };
   target.addEventListener('keydown', onKeyDown);
   target.addEventListener('keyup', onKeyUp);
   return {
     held,
-    takeActions() {
-      const out = queued;
-      queued = 0;
-      return out;
-    },
-    destroy() {
+    takeQueued() { const q = queued; queued = 0; return q; },
+    dispose() {
       target.removeEventListener('keydown', onKeyDown);
       target.removeEventListener('keyup', onKeyUp);
     },

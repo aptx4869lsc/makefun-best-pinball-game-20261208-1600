@@ -13,17 +13,23 @@ const port = portIndex >= 0 ? Number(args[portIndex + 1]) : 8080;
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
 
 createServer((req, res) => {
-  const path = normalize(join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname)));
-  if (!path.startsWith(root + sep)) {
+  const urlPath = decodeURIComponent((req.url ?? '/').split('?')[0]);
+  const filePath = normalize(join(root, urlPath));
+  if (!filePath.startsWith(root + sep) && filePath !== root) {
     res.writeHead(403).end();
     return;
   }
   try {
-    const file = statSync(path);
-    if (!file.isFile()) throw new Error();
-    res.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream' });
-    createReadStream(path).pipe(res);
+    const stat = statSync(filePath);
+    if (stat.isDirectory()) {
+      res.writeHead(403).end();
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': types[extname(filePath)] ?? 'application/octet-stream' });
+    createReadStream(filePath).pipe(res);
   } catch {
     res.writeHead(404).end();
   }
-}).listen(port, () => console.log(`serving ${root} on http://localhost:${port}`));
+}).listen(port, () => {
+  console.log(`serving ${root} at http://localhost:${port}`);
+});

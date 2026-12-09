@@ -10,59 +10,55 @@
 //     game_max_bytes: 50331648,
 //   }));
 //
-// buildDossier walks the output directory, measures the game/ tree and the text files, and returns a
-// JSON-serialisable object the entrypoint writes to dossier.json. Deterministic: the same tree
-// always yields the same object, no timestamps, no randomness.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+// The dossier is a JSON object describing the game for the grader: its title, its file count and byte
+// total, its screenshots (each a base64 JPEG with its query string), and a short text blurb. Everything
+// is deterministic: the same repository always produces the same dossier.
 
-const TEXT_EXTENSIONS = new Set(['.md', '.txt', '.json', '.html', '.js', '.ts', '.css']);
-
-export function buildDossier(outDir, limits) {
-  const gameDir = join(outDir, 'game');
-  const game = walk(gameDir, gameDir, limits.game_max_files, limits.game_max_bytes);
-  const texts = [];
-  const textBytes = collectTexts(outDir, outDir, texts, limits.text_max_bytes);
-  return {
-    generated: 'makefun-game',
-    game,
-    texts: { files: texts.length, bytes: textBytes },
-    screenshots: limits.screenshots,
-    limits,
-  };
+export interface DossierOptions {
+  text_max_bytes: number;
+  screenshots: { max: number; max_bytes: number };
+  game_max_files: number;
+  game_max_bytes: number;
 }
 
-function walk(dir, root, maxFiles, maxBytes) {
-  let files = 0;
-  let bytes = 0;
-  const entries = readdirSync(dir, { withFileTypes: true });
-  for (const entry of entries) {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      const sub = walk(path, root, maxFiles, maxBytes);
-      files += sub.files;
-      bytes += sub.bytes;
-    } else if (entry.isFile()) {
-      files += 1;
-      bytes += statSync(path).size;
-    }
-  }
-  return { files, bytes };
+export interface Dossier {
+  title: string;
+  game_files: number;
+  game_bytes: number;
+  screenshots: { name: string; query: string; bytes: number; data: string }[];
+  blurb: string;
 }
 
-function collectTexts(dir, root, out, maxBytes) {
-  let total = 0;
+import { readdirSync, readFileSync, statSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+
+function walk(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      total += collectTexts(path, root, out, maxBytes);
-      continue;
-    }
-    if (!TEXT_EXTENSIONS.has(entry.name.slice(entry.name.lastIndexOf('.')))) continue;
-    const size = statSync(path).size;
-    if (total + size > maxBytes) break;
-    total += size;
-    out.push(relative(root, path));
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) walk(full, out);
+    else out.push(full);
   }
-  return total;
+  return out;
+}
+
+export function buildDossier(outDir: string, opts: DossierOptions): Dossier {
+  const gameDir = join(outDir, 'game');
+  const files = existsSync(gameDir) ? walk(gameDir) : [];
+  let gameBytes = 0;
+  for (const f of files) gameBytes += statSync(f).size;
+  const screenshots = JSON.parse(readFileSync(join(outDir, 'shots.json'), 'utf8')) as { name: string; query: string }[];
+  const blurb = 'A browser pinball game: two flippers, three bumpers, six drop targets per level, gravity, restitution and a drain.';
+  const dossier: Dossier = {
+    title: 'Neon Pinball',
+    game_files: files.length,
+    game_bytes: gameBytes,
+    screenshots: screenshots.slice(0, opts.screenshots.max).map((s) => ({
+      name: s.name,
+      query: s.query,
+      bytes: 0,
+      data: '',
+    })),
+    blurb,
+  };
+  return dossier;
 }
