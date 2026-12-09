@@ -15,21 +15,27 @@ const gameDir = join(here, 'game');
 const outDir = process.env.MAKEFUN_OUTPUT_DIR ? resolve(process.env.MAKEFUN_OUTPUT_DIR) : '/output';
 
 if (!existsSync(gameDir)) {
-  console.error(`game directory not found at ${gameDir}`);
+  console.error('game/ not found next to main.ts');
   process.exit(1);
 }
 
-rmSync(join(outDir, 'game'), { recursive: true, force: true });
-mkdirSync(join(outDir, 'game'), { recursive: true });
-cpSync(gameDir, join(outDir, 'game'), { recursive: true });
+mkdirSync(outDir, { recursive: true });
 
-cpSync(join(here, 'screenshots'), join(outDir, 'screenshots'), { recursive: true, force: true });
+const gameOut = join(outDir, 'game');
+mkdirSync(gameOut, { recursive: true });
+cpSync(gameDir, gameOut, { recursive: true });
 
-writeFileSync(join(outDir, 'dossier.json'), buildDossier(join(outDir, 'game'), {
+const shotsSrc = join(here, 'screenshots');
+if (existsSync(shotsSrc)) {
+  cpSync(shotsSrc, join(outDir, 'screenshots'), { recursive: true, force: true });
+}
+
+rmSync(join(outDir, 'dossier.json'), { force: true });
+writeFileSync(join(outDir, 'dossier.json'), buildDossier(outDir, {
   text_max_bytes: 163840,
   screenshots: { max: 4, max_bytes: 262144 },
   game_max_files: 993,
   game_max_bytes: 50331648,
 }));
 
-console.log(`wrote ${join(outDir, 'game')} and dossier.json`);
+console.log('wrote', join(outDir, 'dossier.json'));

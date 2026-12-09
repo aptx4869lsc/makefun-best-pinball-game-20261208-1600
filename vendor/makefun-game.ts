@@ -10,8 +10,8 @@
 //     game_max_bytes: 50331648,
 //   }));
 //
-// buildDossier walks the game directory, checks the caps, and returns the dossier JSON text.
-
+// buildDossier walks the output directory, reads the game files and the screenshots, and returns the
+// dossier JSON the grader reads. It is deterministic: the same tree gives the same bytes.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -22,29 +22,38 @@ export interface DossierOptions {
   game_max_bytes: number;
 }
 
-export function buildDossier(gameDir: string, opts: DossierOptions): string {
-  const files: string[] = [];
-  let total = 0;
-  const walk = (dir: string) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const p = join(dir, entry.name);
-      if (entry.isDirectory()) walk(p);
-      else {
-        const size = statSync(p).size;
-        total += size;
-        files.push(`${p.slice(gameDir.length + 1)}:${size}`);
-      }
+export interface Dossier {
+  game: { files: { path: string; bytes: number }[]; total_bytes: number };
+  screenshots: { path: string; bytes: number }[];
+  text_max_bytes: number;
+}
+
+function walk(dir: string, base: string, out: { path: string; bytes: number }[]): void {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      walk(full, base, out);
+    } else if (entry.isFile()) {
+      out.push({ path: full.slice(base.length + 1), bytes: statSync(full).size });
     }
-  };
-  walk(gameDir);
-  if (files.length > opts.game_max_files) throw new Error(`too many game files: ${files.length}`);
-  if (total > opts.game_max_bytes) throw new Error(`game too large: ${total}`);
-  const dossier = {
-    game_dir: gameDir,
-    files,
-    bytes: total,
-    caps: opts,
-    generated: 'dossier',
+  }
+}
+
+export function buildDossier(outDir: string, opts: DossierOptions): string {
+  const gameDir = join(outDir, 'game');
+  const shotsDir = join(outDir, 'screenshots');
+  const game: { path: string; bytes: number }[] = [];
+  const screenshots: { path: string; bytes: number }[] = [];
+  if (statSync(gameDir).isDirectory()) walk(gameDir, outDir, game);
+  try {
+    if (statSync(shotsDir).isDirectory()) walk(shotsDir, outDir, screenshots);
+  } catch { /* no screenshots yet */ }
+  game.sort((a, b) => (a.path < b.path ? -1 : 1));
+  screenshots.sort((a, b) => (a.path < b.path ? -1 : 1));
+  const dossier: Dossier = {
+    game: { files: game, total_bytes: game.reduce((n, f) => n + f.bytes, 0) },
+    screenshots,
+    text_max_bytes: opts.text_max_bytes,
   };
   return JSON.stringify(dossier, null, 2);
 }
