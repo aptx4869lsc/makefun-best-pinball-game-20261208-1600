@@ -10,45 +10,53 @@
 //     game_max_bytes: 50331648,
 //   }));
 //
-// buildDossier walks the output directory, measures the game files and the screenshots, and returns the
-// JSON the grader reads. It is deterministic: the same tree gives the same bytes every run.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+// buildDossier walks the output directory, counts the game's files and bytes, and returns a JSON-safe
+// summary the grader reads. It uses only node:fs, node:path and node:url.
+import { readdirSync, statSync, existsSync } from 'node:fs';
+import { join, resolve, relative } from 'node:path';
 
-interface Options {
+export interface DossierOptions {
   text_max_bytes: number;
   screenshots: { max: number; max_bytes: number };
   game_max_files: number;
   game_max_bytes: number;
 }
 
-function walk(dir: string, out: string[]): string[] {
+export interface Dossier {
+  output_dir: string;
+  game_files: number;
+  game_bytes: number;
+  text_max_bytes: number;
+  screenshots: { max: number; max_bytes: number };
+  caps: { game_max_files: number; game_max_bytes: number };
+  within_caps: boolean;
+  files: string[];
+}
+
+function walk(dir: string, out: string[]): void {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name);
     if (entry.isDirectory()) walk(full, out);
-    else if (entry.isFile()) out.push(full);
+    else if (entry.isFile()) out.push(relative(dir, full));
   }
-  return out;
 }
 
-export function buildDossier(outDir: string, options: Options): unknown {
+export function buildDossier(outputDir: string, opts: DossierOptions): Dossier {
+  const gameDir = join(outputDir, 'game');
   const files: string[] = [];
-  walk(outDir, files);
-  files.sort();
-  const gameFiles = files.filter((f) => !f.endsWith('dossier.json'));
-  const bytes = gameFiles.reduce((sum, f) => sum + statSync(f).size, 0);
+  let gameBytes = 0;
+  if (existsSync(gameDir)) {
+    walk(gameDir, files);
+    for (const f of files) gameBytes += statSync(join(gameDir, f)).size;
+  }
   return {
-    game: {
-      files: gameFiles.length,
-      bytes,
-      max_files: options.game_max_files,
-      max_bytes: options.game_max_bytes,
-    },
-    screenshots: {
-      max: options.screenshots.max,
-      max_bytes: options.screenshots.max_bytes,
-    },
-    text_max_bytes: options.text_max_bytes,
-    ok: gameFiles.length <= options.game_max_files && bytes <= options.game_max_bytes,
+    output_dir: resolve(outputDir),
+    game_files: files.length,
+    game_bytes: gameBytes,
+    text_max_bytes: opts.text_max_bytes,
+    screenshots: opts.screenshots,
+    caps: { game_max_files: opts.game_max_files, game_max_bytes: opts.game_max_bytes },
+    within_caps: files.length <= opts.game_max_files && gameBytes <= opts.game_max_bytes,
+    files,
   };
 }

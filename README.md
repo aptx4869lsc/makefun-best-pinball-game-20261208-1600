@@ -14,4 +14,6 @@ That copies `game/` into the output directory and writes `dossier.json`. To play
 node serve.ts
 ```
 
-then open http://localhost:8080. Left and right arrows flip, Space launches, P pauses.
+then open http://localhost:8080.
+
+Left and right arrows (or A and D) flip, Space launches, P pauses.
