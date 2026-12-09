@@ -10,18 +10,23 @@ const args = process.argv.slice(2);
 const portIndex = args.indexOf('--port');
 const port = portIndex >= 0 ? Number(args[portIndex + 1]) : 8080;
 
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json' };
 
 createServer((req, res) => {
-  const url = decodeURIComponent((req.url ?? '/').split('?')[0]);
-  const path = normalize(join(root, url)).replace(/\\/g, '/');
-  if (!path.startsWith(root)) { res.writeHead(403).end(); return; }
+  const url = decodeURIComponent(req.url ?? '/');
+  const path = normalize(join(root, url));
+  if (!path.startsWith(root + sep) && path !== root) {
+    res.writeHead(403).end();
+    return;
+  }
   try {
     const stat = statSync(path);
-    if (!stat.isFile()) { res.writeHead(404).end(); return; }
+    if (!stat.isFile()) throw new Error('not a file');
     res.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream' });
     createReadStream(path).pipe(res);
   } catch {
-    res.writeHead(404).end();
+    res.writeHead(404).end('not found');
   }
-}).listen(port, () => console.log('http://localhost:' + port));
+}).listen(port, () => {
+  console.log('serving ' + root + ' on http://localhost:' + port);
+});

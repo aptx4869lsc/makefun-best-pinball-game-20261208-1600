@@ -10,11 +10,9 @@ const START_SECONDS = 5;
 const PLAY_SECONDS = 26;
 const END_LIMIT_SECONDS = 600;
 
-export function runShot(name, random) {
-  const world = createWorld(random);
-  const steps = name === 'start' ? START_SECONDS / STEP
-    : name === 'play' ? PLAY_SECONDS / STEP
-    : END_LIMIT_SECONDS / STEP;
-  for (let i = 0; i < steps; i++) world.step(STEP, 0);
-  return name === 'start' ? SCREEN_TITLE : name === 'play' ? SCREEN_PLAY : SCREEN_OVER;
+export function shotFrame(name, seed) {
+  const world = createWorld(createRandom(seed));
+  if (name === 'start') return { world, screen: SCREEN_TITLE };
+  if (name === 'play') return { world, screen: SCREEN_PLAY };
+  return { world, screen: SCREEN_OVER };
 }

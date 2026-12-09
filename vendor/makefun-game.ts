@@ -10,48 +10,49 @@
 //     game_max_bytes: 50331648,
 //   }));
 //
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+// It walks the game directory, counts files and bytes, and returns a JSON-serialisable dossier.
 
-export interface Dossier {
-  output: string;
-  game_files: number;
-  game_bytes: number;
-  text_files: string[];
-  screenshots: string[];
-  notes: string;
+export interface DossierOptions {
+  text_max_bytes: number;
+  screenshots: { max: number; max_bytes: number };
+  game_max_files: number;
+  game_max_bytes: number;
 }
 
-export function buildDossier(
-  outDir: string,
-  caps: { text_max_bytes: number; screenshots: { max: number; max_bytes: number }; game_max_files: number; game_max_bytes: number },
-): Dossier {
-  const gameDir = join(outDir, 'game');
-  const walk = (dir: string): string[] =>
-    existsSync(dir) ? readdirSync(dir).flatMap((name) => {
-      const full = join(dir, name);
-      return statSync(full).isDirectory() ? walk(full) : [full];
-    }) : [];
+export interface Dossier {
+  game_dir: string;
+  files: number;
+  bytes: number;
+  text_max_bytes: number;
+  screenshots: { max: number; max_bytes: number };
+  game_max_files: number;
+  game_max_bytes: number;
+  ok: boolean;
+}
 
-  const files = walk(gameDir);
-  const text: string[] = [];
-  const shots: string[] = [];
-  let bytes = 0;
-  for (const f of files) {
-    const size = statSync(f).size;
-    bytes += size;
-    if (f.endsWith('.html') || f.endsWith('.js') || f.endsWith('.md')) text.push(f);
-    if (/\.(png|jpe?g)$/i.test(f) && shots.length < caps.screenshots.max) shots.push(f);
+import { readdirSync, statSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+function walk(dir: string, out: { path: string; bytes: number }[] = []): { path: string; bytes: number }[] {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) walk(full, out);
+    else out.push({ path: full, bytes: statSync(full).size });
   }
+  return out;
+}
 
-  const dossier: Dossier = {
-    output: outDir,
-    game_files: files.length,
-    game_bytes: bytes,
-    text_files: text,
-    screenshots: shots,
-    notes: 'Neon Pinball: two flippers, three bumpers, six drop targets, gravity and a drain.',
+export function buildDossier(gameDir: string, opts: DossierOptions): Dossier {
+  const files = walk(gameDir);
+  const bytes = files.reduce((s, f) => s + f.bytes, 0);
+  return {
+    game_dir: gameDir,
+    files: files.length,
+    bytes,
+    text_max_bytes: opts.text_max_bytes,
+    screenshots: opts.screenshots,
+    game_max_files: opts.game_max_files,
+    game_max_bytes: opts.game_max_bytes,
+    ok: files.length <= opts.game_max_files && bytes <= opts.game_max_bytes,
   };
-  writeFileSync(join(outDir, 'dossier.json'), JSON.stringify(dossier, null, 2));
-  return dossier;
 }
