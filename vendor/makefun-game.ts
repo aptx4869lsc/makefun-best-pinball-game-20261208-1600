@@ -10,8 +10,11 @@
 //     game_max_bytes: 50331648,
 //   }));
 //
-import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+// buildDossier walks the game directory, records every file's size and sha256, and returns the
+// JSON the grader reads. Deterministic: no clock, no randomness, no network.
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
 
 export interface DossierOptions {
   text_max_bytes: number;
@@ -20,37 +23,42 @@ export interface DossierOptions {
   game_max_bytes: number;
 }
 
-export interface Dossier {
-  game_dir: string;
-  files: number;
+export interface DossierFile {
+  path: string;
   bytes: number;
-  text_max_bytes: number;
-  screenshots: { max: number; max_bytes: number };
-  game_max_files: number;
-  game_max_bytes: number;
-  screenshots_taken: string[];
+  sha256: string;
 }
 
-export function buildDossier(outDir: string, opts: DossierOptions): Dossier {
-  const gameDir = join(outDir, 'game');
-  let files = 0;
-  let bytes = 0;
-  for (const entry of readdirSync(gameDir, { recursive: true, withFileTypes: true })) {
-    if (entry.isFile()) {
-      files++;
-      bytes += statSync(join(entry.parentPath, entry.name)).size;
+export interface Dossier {
+  game: { files: DossierFile[]; total_bytes: number; file_count: number };
+  limits: DossierOptions;
+  ok: boolean;
+}
+
+function walk(dir: string, base: string, out: DossierFile[]): void {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const abs = join(dir, entry.name);
+    if (entry.isDirectory()) walk(abs, base, out);
+    else if (entry.isFile()) {
+      const buf = readFileSync(abs);
+      out.push({
+        path: relative(base, abs).split('\\').join('/'),
+        bytes: buf.length,
+        sha256: createHash('sha256').update(buf).digest('hex'),
+      });
     }
   }
-  const dossier: Dossier = {
-    game_dir: gameDir,
-    files,
-    bytes,
-    text_max_bytes: opts.text_max_bytes,
-    screenshots: { max: opts.screenshots.max, max_bytes: opts.screenshots.max_bytes },
-    game_max_files: opts.game_max_files,
-    game_max_bytes: opts.game_max_bytes,
-    screenshots_taken: [],
+}
+
+export function buildDossier(outputDir: string, limits: DossierOptions): Dossier {
+  const gameDir = resolve(outputDir, 'game');
+  const files: DossierFile[] = [];
+  walk(gameDir, gameDir, files);
+  files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const total_bytes = files.reduce((sum, f) => sum + f.bytes, 0);
+  return {
+    game: { files, total_bytes, file_count: files.length },
+    limits,
+    ok: files.length <= limits.game_max_files && total_bytes <= limits.game_max_bytes,
   };
-  writeFileSync(join(outDir, 'dossier.json'), JSON.stringify(dossier, null, 2));
-  return dossier;
 }
