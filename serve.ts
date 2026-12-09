@@ -13,15 +13,14 @@ const port = portIndex >= 0 ? Number(args[portIndex + 1]) : 8080;
 const types = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
 };
 
-createServer((req, res) => {
-  const urlPath = decodeURIComponent(new URL(req.url ?? '/', 'http://localhost').pathname);
-  const relative = normalize(urlPath).replace(/^([/\\])+/, '');
-  const filePath = resolve(join(root, relative));
-  if (filePath !== root && !filePath.startsWith(root + sep)) {
+const server = createServer((req, res) => {
+  const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
+  const filePath = normalize(join(root, urlPath));
+  if (!filePath.startsWith(root + sep) && filePath !== root) {
     res.writeHead(403).end('forbidden');
     return;
   }
@@ -31,11 +30,13 @@ createServer((req, res) => {
       res.writeHead(403).end('directory listing disabled');
       return;
     }
-    res.writeHead(200, { 'content-type': types[extname(filePath)] ?? 'application/octet-stream' });
+    res.writeHead(200, { 'content-type': types[extname(filePath)] || 'application/octet-stream' });
     createReadStream(filePath).pipe(res);
   } catch {
     res.writeHead(404).end('not found');
   }
-}).listen(port, () => {
-  console.log(`Neon Pinball serving game/ at http://localhost:${port}`);
+});
+
+server.listen(port, () => {
+  console.log(`Neon Pinball served at http://localhost:${port}`);
 });

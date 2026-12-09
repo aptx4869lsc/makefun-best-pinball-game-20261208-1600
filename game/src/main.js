@@ -10,41 +10,39 @@ import { createRenderer, SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render
 const canvas = document.getElementById('game');
 const renderer = createRenderer(canvas);
 const input = createInput(window);
-const random = createRandom(20261208);
-const world = createWorld(random);
+const random = createRandom(1);
+let world = createWorld(random);
 let screen = SCREEN_TITLE;
 let last = performance.now();
-let accumulator = 0;
+let acc = 0;
+
+function toTitle() {
+  world = createWorld(random);
+  screen = SCREEN_TITLE;
+}
+
+function toPlay() {
+  if (world.state === STATE_READY) screen = SCREEN_PLAY;
+}
 
 function frame(now) {
-  const dt = Math.min((now - last) / 1000, 0.25);
+  const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
+  acc += dt;
   const actions = input.takeActions();
-  if (actions & ACTION_PAUSE) {
-    // pause flips between play and a frozen frame
-  }
-  if (screen === SCREEN_TITLE) {
-    if (actions & ACTION_LAUNCH) {
-      world.start();
-      screen = SCREEN_PLAY;
-    }
-  } else if (screen === SCREEN_PLAY) {
-    accumulator += dt;
-    while (accumulator >= STEP) {
-      accumulator -= STEP;
-      const events = world.step(input.held, actions);
-      actions = 0;
-      if (events & EVENT_DRAIN) {
-        if (world.state === STATE_OVER) screen = SCREEN_OVER;
+  if (actions & ACTION_PAUSE) screen = screen === SCREEN_PLAY ? SCREEN_TITLE : SCREEN_PLAY;
+  if (screen === SCREEN_TITLE && (actions & ACTION_LAUNCH)) toPlay();
+  while (acc >= STEP) {
+    acc -= STEP;
+    if (screen === SCREEN_PLAY) {
+      const ev = world.step(input.held, actions & ACTION_LAUNCH);
+      if (ev & EVENT_DRAIN) {
+        if (--world.lives <= 0) screen = SCREEN_OVER;
+        else world = createWorld(random);
       }
     }
-  } else if (screen === SCREEN_OVER) {
-    if (actions & ACTION_LAUNCH) {
-      world.reset();
-      screen = SCREEN_TITLE;
-    }
   }
-  renderer.draw(world, screen);
+  renderer.draw(screen, world, input.held);
   requestAnimationFrame(frame);
 }
 

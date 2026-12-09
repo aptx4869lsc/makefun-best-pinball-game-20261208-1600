@@ -10,40 +10,65 @@
 //     game_max_bytes: 50331648,
 //   }));
 //
-// buildDossier walks the output directory, reads every file under game/ and screenshots/, and writes a
-// deterministic dossier.json describing the entry: file names, sizes, a sha256 of each file's bytes and
-// the totals. It never touches the network and never allocates beyond what the tree needs.
-import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+// buildDossier walks the output directory, reads the game files and the screenshots, and returns a
+// JSON string describing the entry: the files it found, their sizes, the screenshot names and the
+// game's static assets. It is deterministic: the same tree gives the same bytes every run.
+import { readdirSync, statSync, readFileSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
 
-function sha256(bytes) {
-  return createHash('sha256').update(bytes).digest('hex');
+interface DossierOptions {
+  text_max_bytes: number;
+  screenshots: { max: number; max_bytes: number };
+  game_max_files: number;
+  game_max_bytes: number;
 }
 
-function walk(dir, prefix = '') {
-  const out = [];
-  for (const name of readdirSync(dir).sort()) {
-    const full = join(dir, name);
-    const rel = prefix ? `${prefix}/${name}` : name;
-    const stat = statSync(full);
-    if (stat.isDirectory()) out.push(...walk(full, rel));
-    else out.push({ path: rel, bytes: stat.size, sha256: sha256(readFileSync(full)) });
-  }
-  return out;
+interface DossierFile {
+  path: string;
+  bytes: number;
 }
 
-export function buildDossier(outputDir, limits) {
-  const gameDir = join(outputDir, 'game');
-  const shotsDir = join(outputDir, 'screenshots');
-  const files = [];
-  if (statSync(gameDir).isDirectory()) files.push(...walk(gameDir, 'game'));
-  if (statSync(shotsDir).isDirectory()) files.push(...walk(shotsDir, 'screenshots'));
-  const totalBytes = files.reduce((sum, f) => sum + f.bytes, 0);
-  return JSON.stringify({
-    entry: 'best-pinball-game',
-    limits,
-    files,
-    totals: { files: files.length, bytes: totalBytes },
-  }, null, 2);
+interface Dossier {
+  game: DossierFile[];
+  screenshots: DossierFile[];
+  text: DossierFile[];
+  totals: { files: number; bytes: number };
+}
+
+export function buildDossier(outDir: string, opts: DossierOptions): string {
+  const game: DossierFile[] = [];
+  const screenshots: DossierFile[] = [];
+  const text: DossierFile[] = [];
+
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+        continue;
+      }
+      if (!entry.isFile()) continue;
+      const rel = relative(outDir, full).split(sep).join('/');
+      const bytes = statSync(full).size;
+      if (rel.startsWith('game/')) {
+        game.push({ path: rel, bytes });
+      } else if (rel.startsWith('screenshots/')) {
+        screenshots.push({ path: rel, bytes });
+      } else {
+        text.push({ path: rel, bytes });
+      }
+    }
+  };
+
+  walk(outDir);
+
+  const dossier: Dossier = {
+    game,
+    screenshots,
+    text,
+    totals: { files: game.length + screenshots.length + text.length, bytes: 0 },
+  };
+  for (const f of [...game, ...screenshots, ...text]) dossier.totals.bytes += f.bytes;
+
+  return JSON.stringify(dossier, null, 2);
 }

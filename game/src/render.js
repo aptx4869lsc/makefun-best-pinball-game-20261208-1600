@@ -11,96 +11,108 @@ export const SCREEN_OVER = 'over';
 export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d');
   let scale = 1;
+  let ox = 0;
+  let oy = 0;
 
   function resize() {
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = Math.floor(window.innerWidth * dpr);
-    canvas.height = Math.floor(window.innerHeight * dpr);
-    scale = Math.min(canvas.width / FIELD.width, canvas.height / FIELD.height);
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    canvas.width = w;
+    canvas.height = h;
+    scale = Math.min(w / FIELD.width, h / FIELD.height);
+    ox = (w - FIELD.width * scale) / 2;
+    oy = (h - FIELD.height * scale) / 2;
   }
   window.addEventListener('resize', resize);
   resize();
 
-  function drawWorld(world) {
-    ctx.save();
-    ctx.translate(
-      (canvas.width - FIELD.width * scale) / 2,
-      (canvas.height - FIELD.height * scale) / 2,
-    );
-    ctx.scale(scale, scale);
+  function tx(x) { return ox + x * scale; }
+  function ty(y) { return oy + y * scale; }
+
+  function drawField() {
     ctx.fillStyle = PALETTE.field;
-    ctx.fillRect(0, 0, FIELD.width, FIELD.height);
+    ctx.fillRect(tx(0), ty(0), FIELD.width * scale, FIELD.height * scale);
     ctx.fillStyle = PALETTE.wall;
-    ctx.fillRect(0, 0, FIELD.width, FIELD.wall);
-    ctx.fillRect(0, FIELD.height - FIELD.wall, FIELD.width, FIELD.wall);
-    ctx.fillRect(0, 0, FIELD.wall, FIELD.height);
-    ctx.fillRect(FIELD.width - FIELD.wall, 0, FIELD.wall, FIELD.height);
-    for (const b of world.bumpers) {
-      ctx.fillStyle = PALETTE.bumper;
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    for (const t of world.targets) {
-      ctx.fillStyle = t.down ? '#2c3350' : PALETTE.target;
-      ctx.fillRect(t.x, t.y, t.width, t.height);
-    }
-    ctx.fillStyle = PALETTE.flipper;
-    drawFlipper(world.flippers.left, true);
-    drawFlipper(world.flippers.right, false);
+    ctx.fillRect(tx(0), ty(0), FIELD.width * scale, FIELD.wall * scale);
+    ctx.fillRect(tx(0), ty(0), FIELD.wall * scale, FIELD.height * scale);
+    ctx.fillRect(tx(FIELD.width - FIELD.wall), ty(0), FIELD.wall * scale, FIELD.height * scale);
+  }
+
+  function drawBall(b) {
     ctx.fillStyle = PALETTE.ball;
     ctx.beginPath();
-    ctx.arc(world.ball.x, world.ball.y, BALL.radius, 0, Math.PI * 2);
+    ctx.arc(tx(b.x), ty(b.y), BALL.radius * scale, 0, Math.PI * 2);
     ctx.fill();
+  }
+
+  function drawFlipper(flipper, active) {
+    const angle = active ? FLIPPER.activeAngle : FLIPPER.restAngle;
+    const cx = flipper === 'left' ? FLIPPER.leftX : FLIPPER.rightX;
+    const dir = flipper === 'left' ? 1 : -1;
+    ctx.save();
+    ctx.translate(tx(cx), ty(FLIPPER.pivotY));
+    ctx.rotate(angle * dir);
+    ctx.fillStyle = PALETTE.flipper;
+    ctx.fillRect(-FLIPPER.width * scale / 2, -FLIPPER.height * scale / 2, FLIPPER.width * scale, FLIPPER.height * scale);
     ctx.restore();
   }
 
-  function drawFlipper(flipper, isLeft) {
-    ctx.save();
-    ctx.translate(flipper.x, flipper.y);
-    ctx.rotate(flipper.angle);
-    ctx.fillRect(-FLIPPER.width / 2, -FLIPPER.height / 2, FLIPPER.width, FLIPPER.height);
-    ctx.restore();
+  function drawBumpers() {
+    ctx.fillStyle = PALETTE.bumper;
+    for (const b of BUMPER) {
+      ctx.beginPath();
+      ctx.arc(tx(b.x), ty(b.y), b.radius * scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawTargets(world) {
+    for (const t of world.targets) {
+      ctx.fillStyle = t.down ? PALETTE.targetDown : PALETTE.target;
+      ctx.fillRect(tx(t.x), ty(t.y), t.width * scale, t.height * scale);
+    }
   }
 
   function drawHUD(world) {
-    ctx.save();
     ctx.fillStyle = PALETTE.text;
     ctx.font = FONT;
-    ctx.textAlign = 'left';
-    ctx.fillText(`SCORE ${world.score}`, 40, 20);
-    ctx.textAlign = 'right';
-    ctx.fillText(`LIVES ${world.lives}`, FIELD.width - 40, 20);
-    ctx.restore();
+    ctx.fillText(`SCORE ${world.score}`, tx(FIELD.wall + 8), ty(FIELD.wall + 22));
+    ctx.fillText(`LIVES ${world.lives}`, tx(FIELD.width - FIELD.wall - 80), ty(FIELD.wall + 22));
   }
 
-  function drawPanel(title, lines) {
-    ctx.save();
-    ctx.fillStyle = 'rgba(11,13,22,0.82)';
-    ctx.fillRect(0, 0, FIELD.width, FIELD.height);
+  function drawTitle() {
     ctx.fillStyle = PALETTE.text;
+    ctx.font = '32px "Courier New", monospace';
     ctx.textAlign = 'center';
-    ctx.font = 'bold 44px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(title, FIELD.width / 2, 300);
+    ctx.fillText('NEON PINBALL', tx(FIELD.width / 2), ty(FIELD.height / 2 - 40));
     ctx.font = FONT;
-    for (let i = 0; i < lines.length; i++) {
-      ctx.fillText(lines[i], FIELD.width / 2, 380 + i * 30);
-    }
-    ctx.restore();
+    ctx.fillText('PRESS SPACE TO LAUNCH', tx(FIELD.width / 2), ty(FIELD.height / 2 + 10));
+    ctx.textAlign = 'left';
   }
 
-  function draw(world, screen) {
-    ctx.fillStyle = PALETTE.backdrop;
+  function drawOver(world) {
+    ctx.fillStyle = PALETTE.text;
+    ctx.font = '32px "Courier New", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('GAME OVER', tx(FIELD.width / 2), ty(FIELD.height / 2 - 40));
+    ctx.font = FONT;
+    ctx.fillText(`FINAL SCORE ${world.score}`, tx(FIELD.width / 2), ty(FIELD.height / 2 + 10));
+    ctx.fillText('PRESS SPACE TO RESTART', tx(FIELD.width / 2), ty(FIELD.height / 2 + 40));
+    ctx.textAlign = 'left';
+  }
+
+  function draw(screen, world, held) {
+    ctx.fillStyle = PALETTE.bg;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    if (screen === SCREEN_TITLE) {
-      drawPanel('NEON PINBALL', ['Space to launch', 'Arrows to flip']);
-    } else {
-      drawWorld(world);
-      drawHUD(world);
-      if (screen === SCREEN_OVER) {
-        drawPanel('GAME OVER', [`Score ${world.score}`, 'Space to restart']);
-      }
-    }
+    drawField();
+    drawBumpers();
+    drawTargets(world);
+    drawFlipper('left', held.left);
+    drawFlipper('right', held.right);
+    if (world.ball) drawBall(world.ball);
+    drawHUD(world);
+    if (screen === SCREEN_TITLE) drawTitle();
+    if (screen === SCREEN_OVER) drawOver(world);
   }
 
   return { draw };

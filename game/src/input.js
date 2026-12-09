@@ -31,11 +31,7 @@ export function createInput(target) {
   target.addEventListener('keyup', onKeyUp);
   return {
     held,
-    takeActions() {
-      const actions = queued;
-      queued = 0;
-      return actions;
-    },
+    takeActions() { const a = queued; queued = 0; return a; },
     dispose() {
       target.removeEventListener('keydown', onKeyDown);
       target.removeEventListener('keyup', onKeyUp);

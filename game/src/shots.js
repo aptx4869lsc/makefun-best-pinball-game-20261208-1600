@@ -10,21 +10,28 @@ const START_SECONDS = 5;
 const PLAY_SECONDS = 26;
 const END_LIMIT_SECONDS = 600;
 
-export function shotFrame(name, random) {
-  const world = createWorld(random);
+export function runShot(name, world, random) {
   if (name === 'start') {
-    for (let i = 0; i < START_SECONDS / STEP; i++) world.step({ left: false, right: false }, 0);
-    return { world, screen: SCREEN_TITLE };
+    for (let i = 0; i < START_SECONDS / STEP; i++) world.step({ left: false, right: false }, false);
+    return SCREEN_TITLE;
   }
   if (name === 'play') {
     for (let i = 0; i < PLAY_SECONDS / STEP; i++) {
-      world.step({ left: i % 40 < 12, right: i % 57 < 15 }, 0);
+      const held = autopilot(world);
+      world.step(held, false);
     }
-    return { world, screen: SCREEN_PLAY };
+    return SCREEN_PLAY;
   }
   for (let i = 0; i < END_LIMIT_SECONDS / STEP; i++) {
-    const events = world.step({ left: false, right: false }, 0);
-    if (events & EVENT_OVER) return { world, screen: SCREEN_OVER };
+    world.step({ left: false, right: false }, false);
+    if (world.state === STATE_OVER) return SCREEN_OVER;
   }
-  return { world, screen: SCREEN_OVER };
+  return SCREEN_PLAY;
+}
+
+function autopilot(world) {
+  const b = world.ball;
+  if (!b) return { left: false, right: false };
+  if (b.x < FIELD.width / 2) return { left: true, right: false };
+  return { left: false, right: true };
 }
