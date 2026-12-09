@@ -21,38 +21,31 @@ function toTitle() {
   screen = SCREEN_TITLE;
 }
 
-function toPlay() {
-  screen = SCREEN_PLAY;
-}
-
-function toOver() {
-  screen = SCREEN_OVER;
-}
-
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   acc += dt;
-  let events = 0;
+  const actions = input.takeActions();
+  if (actions & ACTION_PAUSE) screen = screen === SCREEN_PLAY ? SCREEN_TITLE : SCREEN_PLAY;
   while (acc >= STEP) {
     acc -= STEP;
-    events |= world.step(input.held);
-    const q = input.takeQueued();
-    if (q & ACTION_LAUNCH) events |= world.launch();
-    if (q & ACTION_PAUSE) world.togglePause();
-  }
-  if (screen === SCREEN_TITLE) {
-    if (events & EVENT_LAUNCH) toPlay();
-  } else if (screen === SCREEN_PLAY) {
-    if (events & EVENT_DRAIN) {
-      if (world.state === STATE_OVER) toOver();
-      else toTitle();
+    if (screen === SCREEN_PLAY) {
+      const ev = world.step(input.held, actions);
+      if (ev & EVENT_DRAIN) {
+        if (world.state === STATE_OVER) { screen = SCREEN_OVER; break; }
+      }
+    } else if (screen === SCREEN_TITLE && (actions & ACTION_LAUNCH)) {
+      screen = SCREEN_PLAY;
     }
-  } else if (screen === SCREEN_OVER) {
-    if (events & EVENT_LAUNCH) toTitle();
+    actions = 0;
   }
-  renderer.draw(world, screen);
+  renderer.draw(screen, world);
   requestAnimationFrame(frame);
 }
+
+canvas.addEventListener('pointerdown', () => {
+  if (screen === SCREEN_TITLE) screen = SCREEN_PLAY;
+  else if (screen === SCREEN_OVER) toTitle();
+});
 
 requestAnimationFrame(frame);

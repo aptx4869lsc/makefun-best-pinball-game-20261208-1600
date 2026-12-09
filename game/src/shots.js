@@ -10,21 +10,11 @@ const START_SECONDS = 5;
 const PLAY_SECONDS = 26;
 const END_LIMIT_SECONDS = 600;
 
-export function shotStart(random) {
-  const world = createWorld(random);
-  return { world, screen: SCREEN_TITLE };
-}
-
-export function shotPlay(random) {
-  const world = createWorld(random);
-  for (let i = 0; i < PLAY_SECONDS / STEP; i++) world.step({ left: i % 40 < 10, right: i % 40 >= 20 });
-  return { world, screen: SCREEN_PLAY };
-}
-
-export function shotEnd(random) {
-  const world = createWorld(random);
-  for (let i = 0; i < END_LIMIT_SECONDS / STEP && world.state !== EVENT_OVER; i++) {
-    world.step({ left: false, right: false });
+export function runShot(name, world, input) {
+  const steps = Math.round((name === 'start' ? START_SECONDS : name === 'play' ? PLAY_SECONDS : END_LIMIT_SECONDS) / STEP);
+  for (let i = 0; i < steps; i++) {
+    const ev = world.step(input, 0);
+    if (name === 'end' && world.state === EVENT_OVER) break;
   }
-  return { world, screen: SCREEN_OVER };
+  return name === 'start' ? SCREEN_TITLE : name === 'play' ? SCREEN_PLAY : SCREEN_OVER;
 }

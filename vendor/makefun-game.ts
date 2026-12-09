@@ -10,9 +10,12 @@
 //     game_max_bytes: 50331648,
 //   }));
 //
-// The dossier is a JSON object describing the game for the grader: its title, its file count and byte
-// total, its screenshots (each a base64 JPEG with its query string), and a short text blurb. Everything
-// is deterministic: the same repository always produces the same dossier.
+import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+
+export interface Dossier {
+  [key: string]: unknown;
+}
 
 export interface DossierOptions {
   text_max_bytes: number;
@@ -21,44 +24,30 @@ export interface DossierOptions {
   game_max_bytes: number;
 }
 
-export interface Dossier {
-  title: string;
-  game_files: number;
-  game_bytes: number;
-  screenshots: { name: string; query: string; bytes: number; data: string }[];
-  blurb: string;
-}
-
-import { readdirSync, readFileSync, statSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
-
-function walk(dir: string, out: string[] = []): string[] {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) walk(full, out);
-    else out.push(full);
-  }
-  return out;
-}
-
-export function buildDossier(outDir: string, opts: DossierOptions): Dossier {
-  const gameDir = join(outDir, 'game');
-  const files = existsSync(gameDir) ? walk(gameDir) : [];
-  let gameBytes = 0;
-  for (const f of files) gameBytes += statSync(f).size;
-  const screenshots = JSON.parse(readFileSync(join(outDir, 'shots.json'), 'utf8')) as { name: string; query: string }[];
-  const blurb = 'A browser pinball game: two flippers, three bumpers, six drop targets per level, gravity, restitution and a drain.';
-  const dossier: Dossier = {
-    title: 'Neon Pinball',
-    game_files: files.length,
-    game_bytes: gameBytes,
-    screenshots: screenshots.slice(0, opts.screenshots.max).map((s) => ({
-      name: s.name,
-      query: s.query,
-      bytes: 0,
-      data: '',
-    })),
-    blurb,
+export function buildDossier(outputDir: string, options: DossierOptions): Dossier {
+  const gameDir = join(outputDir, 'game');
+  const files: string[] = [];
+  let totalBytes = 0;
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir)) {
+      const full = join(dir, entry);
+      const stat = statSync(full);
+      if (stat.isDirectory()) walk(full);
+      else {
+        files.push(relative(outputDir, full));
+        totalBytes += stat.size;
+      }
+    }
   };
-  return dossier;
+  if (statSync(gameDir).isDirectory()) walk(gameDir);
+  return {
+    output_dir: outputDir,
+    game_files: files.length,
+    game_bytes: totalBytes,
+    text_max_bytes: options.text_max_bytes,
+    screenshots: options.screenshots,
+    game_max_files: options.game_max_files,
+    game_max_bytes: options.game_max_bytes,
+    files,
+  };
 }
