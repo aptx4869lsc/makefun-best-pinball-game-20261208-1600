@@ -15,117 +15,85 @@ export const STATE_OVER = 'over';
 
 export const KIND_BLOCK = 'block';
 
-export function createWorld(opts) {
-  const rand = opts.createRandom ? opts.createRandom(opts.seed) : mulberry32(opts.seed);
-  const bumpers = BUMPER.layout.map((b) => ({ x: b.x, y: b.y, r: BUMPER.radius }));
-  const targets = [];
-  for (let i = 0; i < TARGET.count; i++) {
-    targets.push({ x: 90 + i * 60, y: TARGET.y, w: TARGET.width, h: TARGET.height, down: false });
-  }
-  const left = { x: FLIPPER.leftX, y: FLIPPER.pivotY, angle: FLIPPER.restAngle, active: false };
-  const right = { x: FLIPPER.rightX, y: FLIPPER.pivotY, angle: -FLIPPER.restAngle, active: false };
+export function createWorld(seed) {
+  const rand = createRandom(seed);
   const state = {
+    ball: { x: LAUNCH.x, y: LAUNCH.y, vx: 0, vy: 0 },
+    flippers: [
+      { x: FLIPPER.pivotX, y: FLIPPER.pivotY, angle: FLIPPER.restAngle, w: FLIPPER.width, h: FLIPPER.height, side: 'left' },
+      { x: FIELD.width - FLIPPER.pivotX, y: FLIPPER.pivotY, angle: -FLIPPER.restAngle, w: FLIPPER.width, h: FLIPPER.height, side: 'right' },
+    ],
+    bumpers: BUMPER.map(b => ({ ...b, hit: 0 })),
+    targets: Array.from({ length: TARGET.count }, (_, i) => ({
+      x: TARGET.x + i * (TARGET.w / TARGET.count), y: TARGET.y, w: TARGET.w / TARGET.count, h: TARGET.h, down: false,
+    })),
     score: 0,
-    ball: 0,
-    lives: LIVES,
-    bumpers,
-    targets,
-    left,
-    right,
-    ball: null,
+    balls: LIVES,
+    state: STATE_READY,
   };
-
-  function launch() {
-    state.ball = { x: LAUNCH.x, y: LAUNCH.y, vx: -80, vy: -LAUNCH.speed };
-    state.ball += 1;
+  function reset(seed) {
+    state.ball = { x: LAUNCH.x, y: LAUNCH.y, vx: 0, vy: 0 };
+    state.score = 0;
+    state.balls = LIVES;
+    state.state = STATE_READY;
   }
-
-  function step(held) {
-    left.active = held.left;
-    right.active = held.right;
-    const targetAngle = (f) => (f === left ? FLIPPER.restAngle : -FLIPPER.restAngle);
-    const activeAngle = (f) => (f === left ? FLIPPER.activeAngle : -FLIPPER.activeAngle);
-    [left, right].forEach((f) => {
-      const want = f.active ? activeAngle(f) : targetAngle(f);
-      const diff = want - f.angle;
-      const max = FLIPPER.angularSpeed * STEP;
-      f.angle += Math.max(-max, Math.min(max, diff));
-    });
-    if (!state.ball) return 0;
-    const b = state.ball;
-    b.vy += BALL.gravity * STEP;
-    b.vx *= BALL.friction;
-    b.vy *= BALL.friction;
-    const sp = Math.hypot(b.vx, b.vy);
-    if (sp > BALL.maxSpeed) {
-      b.vx *= BALL.maxSpeed / sp;
-      b.vy *= BALL.maxSpeed / sp;
+  function step(dt, held, actions) {
+    if (state.state === STATE_OVER) return 0;
+    if (actions & EVENT_LAUNCH && state.state === STATE_READY) {
+      state.ball.vy = -LAUNCH.speed;
+      state.state = STATE_PLAY;
     }
-    b.x += b.vx * STEP;
-    b.y += b.vy * STEP;
-    if (b.x < FIELD.wall + BALL.radius) {
-      b.x = FIELD.wall + BALL.radius;
-      b.vx = Math.abs(b.vx) * BALL.restitution;
-    }
-    if (b.x > FIELD.width - FIELD.wall - BALL.radius) {
-      b.x = FIELD.width - FIELD.wall - BALL.radius;
-      b.vx = -Math.abs(b.vx) * BALL.restitution;
-    }
-    if (b.y < FIELD.wall + BALL.radius) {
-      b.y = FIELD.wall + BALL.radius;
-      b.vy = Math.abs(b.vy) * BALL.restitution;
-    }
-    if (b.y > FIELD.drainY) {
-      state.ball = null;
-      state.lives -= 1;
-      if (state.lives <= 0) state.state = STATE_OVER;
+    // gravity
+    state.ball.vy += BALL.gravity * dt;
+    // clamp
+    const sp = Math.hypot(state.ball.vx, state.ball.vy);
+    if (sp > BALL.maxSpeed) { state.ball.vx *= BALL.maxSpeed / sp; state.ball.vy *= BALL.maxSpeed / sp; }
+    state.ball.x += state.ball.vx * dt;
+    state.ball.y += state.ball.vy * dt;
+    // walls
+    if (state.ball.x < FIELD.wall + BALL.radius) { state.ball.x = FIELD.wall + BALL.radius; state.ball.vx = Math.abs(state.ball.vx) * BALL.restitution; }
+    if (state.ball.x > FIELD.width - FIELD.wall - BALL.radius) { state.ball.x = FIELD.width - FIELD.wall - BALL.radius; state.ball.vx = -Math.abs(state.ball.vx) * BALL.restitution; }
+    if (state.ball.y < FIELD.wall + BALL.radius) { state.ball.y = FIELD.wall + BALL.radius; state.ball.vy = Math.abs(state.ball.vy) * BALL.restitution; }
+    // drain
+    if (state.ball.y > FIELD.drainY) {
+      state.balls--;
+      if (state.balls <= 0) { state.state = STATE_OVER; return EVENT_DRAIN; }
+      state.ball.x = LAUNCH.x; state.ball.y = LAUNCH.y; state.ball.vx = 0; state.ball.vy = 0;
+      state.state = STATE_READY;
       return EVENT_DRAIN;
     }
-    let events = 0;
-    bumpers.forEach((bp) => {
-      const dx = b.x - bp.x;
-      const dy = b.y - bp.y;
+    // bumpers
+    for (const b of state.bumpers) {
+      const dx = state.ball.x - b.x, dy = state.ball.y - b.y;
       const d = Math.hypot(dx, dy);
-      if (d < bp.r + BALL.radius) {
-        const nx = dx / d;
-        const ny = dy / d;
-        b.x = bp.x + nx * (bp.r + BALL.radius);
-        b.y = bp.y + ny * (bp.r + BALL.radius);
-        const dot = b.vx * nx + b.vy * ny;
-        b.vx -= (1 + BUMPER.restitution) * dot * nx;
-        b.vy -= (1 + BUMPER.restitution) * dot * ny;
-        state.score += BUMPER.points;
-        events |= EVENT_BUMPER;
+      if (d < b.r + BALL.radius) {
+        const nx = dx / d, ny = dy / d;
+        state.ball.x = b.x + nx * (b.r + BALL.radius);
+        state.ball.y = b.y + ny * (b.r + BALL.radius);
+        const dot = state.ball.vx * nx + state.ball.vy * ny;
+        state.ball.vx -= 2 * dot * nx;
+        state.ball.vy -= 2 * dot * ny;
+        state.ball.vx *= 1.1; state.ball.vy *= 1.1;
+        state.score += 100;
+        b.hit = 10;
       }
-    });
-    targets.forEach((t) => {
-      if (t.down) return;
-      if (b.x > t.x - BALL.radius && b.x < t.x + t.w + BALL.radius && b.y > t.y - BALL.radius && b.y < t.y + t.h + BALL.radius) {
+    }
+    // targets
+    for (const t of state.targets) {
+      if (t.down) continue;
+      if (state.ball.x > t.x && state.ball.x < t.x + t.w && state.ball.y > t.y && state.ball.y < t.y + t.h) {
         t.down = true;
-        state.score += TARGET.points;
-        events |= EVENT_TARGET;
+        state.score += 250;
       }
-    });
-    return events;
+    }
+    // flippers
+    for (const f of state.flippers) {
+      const active = f.side === 'left' ? held.left : held.right;
+      const target = active ? (f.side === 'left' ? FLIPPER.activeAngle : -FLIPPER.activeAngle)
+                             : (f.side === 'left' ? FLIPPER.restAngle : -FLIPPER.restAngle);
+      f.angle += (target - f.angle) * Math.min(1, FLIPPER.speed * dt);
+    }
+    return 0;
   }
-
-  function reset() {
-    state.score = 0;
-    state.ball = 0;
-    state.lives = LIVES;
-    targets.forEach((t) => (t.down = false));
-    state.ball = null;
-  }
-
-  return { ...state, step, launch, reset, get state() { return state.state; } };
-}
-
-function mulberry32(seed) {
-  let a = seed | 0;
-  return function () {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+  return { ...state, step, reset };
 }
