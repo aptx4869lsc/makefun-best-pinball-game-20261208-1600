@@ -10,31 +10,45 @@ import { createRenderer, SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render
 const canvas = document.getElementById('game');
 const renderer = createRenderer(canvas);
 const input = createInput(window);
-const world = createWorld(1);
+
+const params = new URLSearchParams(location.search);
+const seed = Number(params.get('seed') || 1);
+const shot = params.get('shot') || '';
+
+let world = createWorld(seed);
 let screen = SCREEN_TITLE;
 let last = performance.now();
 let acc = 0;
 
-function frame(now) {
-  const dt = Math.min((now - last) / 1000, 0.25);
+function toTitle() { screen = SCREEN_TITLE; }
+
+function step(now) {
+  const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   acc += dt;
-  while (acc >= STEP) {
-    acc -= STEP;
-    const action = input.takeAction();
-    if (screen === SCREEN_TITLE && (action & ACTION_LAUNCH)) {
-      screen = SCREEN_PLAY;
+  let steps = 0;
+  while (acc >= STEP && steps < 5) {
+    const actions = input.takeActions();
+    if (screen === SCREEN_TITLE) {
+      if (actions & ACTION_LAUNCH) { screen = SCREEN_PLAY; world = createWorld(seed); }
     } else if (screen === SCREEN_PLAY) {
-      if (action & ACTION_PAUSE) world.paused = !world.paused;
-      world.step(STEP, input.held, action);
-      if (world.state === STATE_OVER) screen = SCREEN_OVER;
-    } else if (screen === SCREEN_OVER && (action & ACTION_LAUNCH)) {
-      world.reset();
-      screen = SCREEN_PLAY;
+      if (actions & ACTION_PAUSE) { /* paused: no step */ }
+      else {
+        const ev = world.step(input.held, actions);
+        if (ev & EVENT_DRAIN) {
+          if (world.lives > 0) world.launch();
+          else { screen = SCREEN_OVER; }
+        }
+        if (world.state === STATE_OVER) screen = SCREEN_OVER;
+      }
+    } else if (screen === SCREEN_OVER) {
+      if (actions & ACTION_LAUNCH) toTitle();
     }
+    acc -= STEP;
+    steps++;
   }
   renderer.draw(world, screen);
-  requestAnimationFrame(frame);
+  requestAnimationFrame(step);
 }
 
-requestAnimationFrame(frame);
+requestAnimationFrame(step);

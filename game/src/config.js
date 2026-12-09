@@ -13,45 +13,38 @@ export const FLIPPER = {
   height: 14,
   pivotX: 130,
   pivotY: 640,
-  restAngle: 0.45,
-  activeAngle: -0.55,
-  speed: 28,
+  restAngle: 0.5,
+  activeAngle: -0.5,
+  speed: 22,
 };
 
-export const FLIPPER_R = 130;
-
-export const LAUNCH = { power: 1150, holdTime: 0.6 };
-
-export const LEVEL = { targets: 6, targetRows: 2, targetCols: 3 };
-
-export const LIVES = 3;
-
-export const PLAYER = { name: 'NEON', score: 0, lives: LIVES };
+export const FLIPPER_R = 92;
 
 export const BUMPER = [
-  { x: 150, y: 300, r: 26, score: 100 },
-  { x: 330, y: 300, r: 26, score: 100 },
-  { x: 240, y: 220, r: 30, score: 150 },
+  { x: 150, y: 300, r: 26 },
+  { x: 330, y: 300, r: 26 },
+  { x: 240, y: 220, r: 30 },
 ];
 
-export const TARGET = {
-  width: 40,
-  height: 14,
-  gap: 8,
-  startY: 380,
-  resetScore: 500,
-};
+export const TARGET = { count: 6, w: 40, h: 12, y: 420 };
+
+export const LAUNCH = { x: 440, y: 660, speed: 1100 };
+
+export const LEVEL = { targets: 6, time: 60 };
+
+export const PLAYER = { lives: 3, scorePerTarget: 500, scorePerBumper: 100 };
+
+export const LIVES = 3;
 
 export const PALETTE = {
   bg: '#0b0d16',
   field: '#141a2e',
-  wall: '#2a3350',
-  ball: '#e8ecff',
-  flipper: '#ff3d7f',
-  bumper: '#00e5ff',
-  target: '#ffd23f',
-  text: '#e8ecff',
-  accent: '#ff3d7f',
+  wall: '#2a3550',
+  ball: '#e6ecff',
+  flipper: '#ff4d6d',
+  bumper: '#4dd2ff',
+  target: '#ffd166',
+  text: '#e6ecff',
 };
 
-export const FONT = 'bold 18px monospace';
+export const FONT = '16px monospace';

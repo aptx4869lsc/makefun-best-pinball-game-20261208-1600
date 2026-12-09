@@ -15,3 +15,9 @@ node serve.ts
 ```
 
 and open http://localhost:8080.
+
+## Controls
+
+- Left / Right arrows (or A / D): flippers
+- Space: launch
+- P: pause

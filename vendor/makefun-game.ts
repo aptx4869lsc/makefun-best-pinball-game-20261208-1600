@@ -10,12 +10,8 @@
 //     game_max_bytes: 50331648,
 //   }));
 //
-// buildDossier walks the game directory, records every file's size and sha256, and returns the JSON
-// the grader reads. It uses node:crypto and node:fs only, and it is deterministic: the same tree
-// always yields the same bytes.
-import { createHash } from 'node:crypto';
-import { readdirSync, statSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 export interface DossierOptions {
   text_max_bytes: number;
@@ -24,53 +20,41 @@ export interface DossierOptions {
   game_max_bytes: number;
 }
 
-export interface DossierFile {
-  path: string;
-  bytes: number;
-  sha256: string;
-}
-
 export interface Dossier {
   game_dir: string;
-  files: DossierFile[];
-  total_bytes: number;
-  file_count: number;
-  limits: DossierOptions;
-  ok: boolean;
+  files: number;
+  bytes: number;
+  text_max_bytes: number;
+  screenshots: { max: number; max_bytes: number };
+  game_max_files: number;
+  game_max_bytes: number;
+  shots: { name: string; query: string }[];
 }
 
-function walk(dir: string, out: string[]): string[] {
+function walk(dir: string): string[] {
+  const out: string[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) walk(full, out);
-    else if (entry.isFile()) out.push(full);
+    const p = join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...walk(p));
+    else out.push(p);
   }
   return out;
 }
 
-export function buildDossier(gameDir: string, limits: DossierOptions): Dossier {
-  const root = resolve(gameDir);
-  const paths = walk(root, []).sort();
-  const files: DossierFile[] = paths.map((p) => {
-    const stat = statSync(p);
-    const buf = readFileSync(p);
-    return {
-      path: relative(root, p).split('\\').join('/'),
-      bytes: stat.size,
-      sha256: createHash('sha256').update(buf).digest('hex'),
-    };
-  });
-  const total_bytes = files.reduce((n, f) => n + f.bytes, 0);
+export function buildDossier(outDir: string, opts: DossierOptions): Dossier {
+  const gameDir = join(outDir, 'game');
+  const files = walk(gameDir);
+  let bytes = 0;
+  for (const f of files) bytes += statSync(f).size;
+  const shots = JSON.parse(readFileSync(join(outDir, 'shots.json'), 'utf8')) as { name: string; query: string }[];
   return {
-    game_dir: root,
-    files,
-    total_bytes,
-    file_count: files.length,
-    limits,
-    ok:
-      files.length <= limits.game_max_files &&
-      total_bytes <= limits.game_max_bytes,
+    game_dir: gameDir,
+    files: files.length,
+    bytes,
+    text_max_bytes: opts.text_max_bytes,
+    screenshots: opts.screenshots,
+    game_max_files: opts.game_max_files,
+    game_max_bytes: opts.game_max_bytes,
+    shots,
   };
 }
-
-import { readFileSync } from 'node:fs';

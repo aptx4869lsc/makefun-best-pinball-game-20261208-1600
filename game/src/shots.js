@@ -10,11 +10,9 @@ const START_SECONDS = 5;
 const PLAY_SECONDS = 26;
 const END_LIMIT_SECONDS = 600;
 
-export function runShot(name, world, renderer) {
-  const steps = Math.round((name === 'start' ? START_SECONDS : name === 'play' ? PLAY_SECONDS : END_LIMIT_SECONDS) / STEP);
-  for (let i = 0; i < steps; i++) {
-    world.step(STEP, { left: i % 40 < 10, right: i % 40 > 30 }, 0);
-    if (world.state === STATE_OVER && name !== 'end') break;
-  }
-  renderer.draw(world, name === 'start' ? SCREEN_TITLE : name === 'play' ? SCREEN_PLAY : SCREEN_OVER);
+export function runShot(name, seed) {
+  if (name === 'start') return { screen: SCREEN_TITLE, seconds: START_SECONDS };
+  if (name === 'play') return { screen: SCREEN_PLAY, seconds: PLAY_SECONDS };
+  if (name === 'end') return { screen: SCREEN_OVER, seconds: END_LIMIT_SECONDS };
+  return { screen: SCREEN_TITLE, seconds: START_SECONDS };
 }
