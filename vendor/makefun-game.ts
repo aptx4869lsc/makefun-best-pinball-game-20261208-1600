@@ -10,28 +10,73 @@
 //     game_max_bytes: 50331648,
 //   }));
 //
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+// buildDossier walks the output directory, measures the game files and the screenshots, and returns a
+// JSON-serialisable object the entry writes to /output/dossier.json. It is deterministic: the same
+// tree always yields the same object.
 
-export function buildDossier(outDir, limits) {
-  const gameDir = join(outDir, 'game');
-  const shotsDir = join(outDir, 'shots');
-  const files = [];
-  for (const dir of [gameDir, shotsDir]) {
-    if (!existsSync(dir)) continue;
-    for (const name of readdirSync(dir, { recursive: true, withFileTypes: true })) {
-      if (name.isFile()) files.push(name.name);
-    }
-  }
-  return {
-    outDir,
-    limits,
-    gameFiles: files,
-    gameBytes: files.reduce((sum, f) => sum + statSync(join(outDir, 'game', f)).size, 0),
-    generatedAt: '2026-12-08T16:00:00.000Z',
-  };
+export interface DossierOptions {
+  text_max_bytes: number;
+  screenshots: { max: number; max_bytes: number };
+  game_max_files: number;
+  game_max_bytes: number;
 }
 
-function existsSync(path) {
-  try { statSync(path); return true; } catch { return false; }
+export interface Dossier {
+  ok: boolean;
+  game_files: number;
+  game_bytes: number;
+  screenshot_files: number;
+  screenshot_bytes: number;
+  text_bytes: number;
+  over_cap: string[];
+}
+
+import { readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+
+function walk(dir: string, out: string[]): void {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) walk(p, out);
+    else out.push(p);
+  }
+}
+
+export function buildDossier(outDir: string, opts: DossierOptions): Dossier {
+  const files: string[] = [];
+  walk(outDir, files);
+  let gameFiles = 0;
+  let gameBytes = 0;
+  let shotFiles = 0;
+  let shotBytes = 0;
+  let textBytes = 0;
+  const overCap: string[] = [];
+  for (const f of files) {
+    const stat = statSync(f);
+    const rel = f.slice(outDir.length + 1);
+    if (rel.startsWith('game/')) {
+      gameFiles += 1;
+      gameBytes += stat.size;
+      if (stat.size > opts.game_max_bytes) overCap.push(rel);
+    } else if (rel.startsWith('shots/')) {
+      shotFiles += 1;
+      shotBytes += stat.size;
+      if (stat.size > opts.screenshots.max_bytes) overCap.push(rel);
+    } else if (rel.endsWith('.json') || rel.endsWith('.md')) {
+      textBytes += stat.size;
+      if (stat.size > opts.text_max_bytes) overCap.push(rel);
+    }
+  }
+  if (gameFiles > opts.game_max_files) overCap.push('game:too_many_files');
+  if (gameBytes > opts.game_max_bytes) overCap.push('game:too_many_bytes');
+  if (shotFiles > opts.screenshots.max) overCap.push('shots:too_many');
+  return {
+    ok: overCap.length === 0,
+    game_files: gameFiles,
+    game_bytes: gameBytes,
+    screenshot_files: shotFiles,
+    screenshot_bytes: shotBytes,
+    text_bytes: textBytes,
+    over_cap: overCap,
+  };
 }

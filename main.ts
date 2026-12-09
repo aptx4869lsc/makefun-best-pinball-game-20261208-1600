@@ -10,26 +10,51 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, write
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const here = resolve(fileURLToPath(new URL('.', import.meta.url)));
+const here = resolve(fileURLToPath(import.meta.url));
+const root = resolve(here, '..');
 const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
-const gameDir = join(here, 'game');
-const shotsDir = join(here, 'shots');
+const gameDir = join(root, 'game');
+const shotsDir = join(root, 'shots');
 
-function copyTree(src: string, dest: string): void {
+function copyDir(src: string, dest: string): void {
   if (!existsSync(src)) return;
   rmSync(dest, { recursive: true, force: true });
   mkdirSync(dest, { recursive: true });
-  for (const name of readdirSync(src, { withFileTypes: true })) {
-    const from = join(src, name.name);
-    const to = join(dest, name.name);
-    if (name.isDirectory()) copyTree(from, to);
-    else cpSync(from, to);
-  }
+  cpSync(src, dest, { recursive: true });
 }
 
-copyTree(gameDir, join(outDir, 'game'));
-copyTree(shotsDir, join(outDir, 'shots'));
+function listFiles(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  const out: string[] = [];
+  const walk = (d: string) => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      const p = join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else out.push(p);
+    }
+  };
+  walk(dir);
+  return out;
+}
+
+function readText(p: string): string {
+  return readFileSync(p, 'utf8');
+}
+
+const gameFiles = listFiles(gameDir);
+const shotsFiles = listFiles(shotsDir);
+
+mkdirSync(outDir, { recursive: true });
+copyDir(gameDir, join(outDir, 'game'));
+copyDir(shotsDir, join(outDir, 'shots'));
+
+const shotsJson = JSON.stringify(
+  shotsFiles.map((p) => ({ name: p.slice(shotsDir.length + 1), query: '?shot=start&seed=1' })),
+  null,
+  2,
+);
+writeFileSync(join(outDir, 'shots.json'), shotsJson);
 
 const dossier = buildDossier(outDir, {
   text_max_bytes: 163840,
@@ -37,6 +62,6 @@ const dossier = buildDossier(outDir, {
   game_max_files: 993,
   game_max_bytes: 50331648,
 });
+writeFileSync(join(outDir, 'dossier.json'), JSON.stringify(dossier, null, 2));
 
-writeFileSync(join(outDir, 'dossier.json'), JSON.stringify(dossier, null, 2) + '\n');
-console.log(`wrote ${join(outDir, 'dossier.json')}`);
+console.log(`copied ${gameFiles.length} game files, ${shotsFiles.length} shots -> ${outDir}`);

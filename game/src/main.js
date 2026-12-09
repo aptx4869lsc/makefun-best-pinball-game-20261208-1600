@@ -10,22 +10,31 @@ import { createRenderer } from './render.js';
 const canvas = document.getElementById('game');
 const renderer = createRenderer(canvas);
 const input = createInput(window);
-const random = createRandom(20261208);
-const world = createWorld(random);
-
-let acc = 0;
+const random = createRandom(1);
+let world = createWorld(random);
 let last = performance.now();
+let acc = 0;
 
 function frame(now) {
-  const dt = Math.min(0.1, (now - last) / 1000);
+  const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
   acc += dt;
-  const actions = input.take();
-  if (actions & ACTION_PAUSE) world.togglePause();
+  let events = 0;
   while (acc >= STEP) {
-    const ev = world.step(STEP, input.held, actions & ACTION_LAUNCH);
-    if (ev & EVENT_DRAIN) world.loseLife();
     acc -= STEP;
+    const q = input.takeQueued();
+    if (q & ACTION_LAUNCH && world.state === STATE_READY) {
+      world.launch();
+    }
+    if (q & ACTION_PAUSE) {
+      world.paused = !world.paused;
+    }
+    if (!world.paused) {
+      events |= world.step(STEP, input.held);
+    }
+  }
+  if (events & EVENT_DRAIN) {
+    world.onDrain();
   }
   renderer.draw(world);
   requestAnimationFrame(frame);
