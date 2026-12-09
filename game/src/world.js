@@ -13,97 +13,84 @@ export const STATE_READY = 'ready';
 export const STATE_PLAY = 'play';
 export const STATE_OVER = 'over';
 
-export const KIND_BLOCK = 'block';
-export const KIND_BUMPER = 'bumper';
-
 export function createWorld(random) {
-  return {
-    state: STATE_READY,
+  const targets = Array.from({ length: TARGET.count }, (_, i) => ({
+    x: 60 + i * ((FIELD.width - 120) / (TARGET.count - 1)),
+    y: TARGET.y,
+    w: TARGET.w,
+    h: TARGET.h,
+    down: false,
+  }));
+
+  const state = {
+    ball: { x: LAUNCH.x, y: LAUNCH.y, vx: 0, vy: 0 },
+    flippers: { left: false, right: false },
+    bumpers: BUMPER,
+    targets,
     score: 0,
     lives: LIVES,
-    ball: null,
-    targets: makeTargets(),
-    flippers: { left: false, right: false },
-    random,
+    level: 1,
+    state: STATE_READY,
   };
-}
 
-function makeTargets() {
-  const arr = [];
-  const totalW = TARGET.count * TARGET.width + (TARGET.count - 1) * TARGET.gap;
-  let x = TARGET.startX;
-  for (let i = 0; i < TARGET.count; i++) {
-    arr.push({ x, y: TARGET.topY, width: TARGET.width, height: TARGET.height, down: false });
-    x += TARGET.width + TARGET.gap;
+  function resetBall() {
+    state.ball.x = LAUNCH.x;
+    state.ball.y = LAUNCH.y;
+    state.ball.vx = 0;
+    state.ball.vy = 0;
   }
-  return arr;
-}
 
-export function step(world, held, launch) {
-  if (world.state === STATE_OVER) return 0;
-  if (world.state === STATE_READY) {
-    if (launch) {
-      world.state = STATE_PLAY;
-      world.ball = { x: LAUNCH.x, y: LAUNCH.y, vx: 0, vy: -LAUNCH.speed };
-      return EVENT_LAUNCH;
+  function step(held, launchBoost) {
+    let ev = 0;
+    if (launchBoost) {
+      state.ball.vy = -LAUNCH.speed;
+      state.state = STATE_PLAY;
+      ev |= EVENT_LAUNCH;
     }
-    return 0;
-  }
-  const b = world.ball;
-  b.vy += BALL.gravity * STEP;
-  b.vx *= BALL.friction;
-  b.vy *= BALL.friction;
-  const sp = Math.hypot(b.vx, b.vy);
-  if (sp > BALL.maxSpeed) {
-    b.vx = (b.vx / sp) * BALL.maxSpeed;
-    b.vy = (b.vy / sp) * BALL.maxSpeed;
-  }
-  b.x += b.vx * STEP;
-  b.y += b.vy * STEP;
+    state.ball.vy += BALL.gravity * STEP;
+    state.ball.vx *= BALL.friction;
+    state.ball.vy *= BALL.friction;
+    state.ball.x += state.ball.vx * STEP;
+    state.ball.y += state.ball.vy * STEP;
 
-  let ev = 0;
-  if (b.x - BALL.radius < FIELD.wall) { b.x = FIELD.wall + BALL.radius; b.vx = -b.vx * BALL.restitution; }
-  if (b.x + BALL.radius > FIELD.width - FIELD.wall) { b.x = FIELD.width - FIELD.wall - BALL.radius; b.vx = -b.vx * BALL.restitution; }
-  if (b.y - BALL.radius < FIELD.wall) { b.y = FIELD.wall + BALL.radius; b.vy = -b.vy * BALL.restitution; }
+    if (state.ball.x < FIELD.wall + BALL.radius) { state.ball.x = FIELD.wall + BALL.radius; state.ball.vx = Math.abs(state.ball.vx) * BALL.restitution; }
+    if (state.ball.x > FIELD.width - FIELD.wall - BALL.radius) { state.ball.x = FIELD.width - FIELD.wall - BALL.radius; state.ball.vx = -Math.abs(state.ball.vx) * BALL.restitution; }
+    if (state.ball.y < FIELD.wall + BALL.radius) { state.ball.y = FIELD.wall + BALL.radius; state.ball.vy = Math.abs(state.ball.vy) * BALL.restitution; }
 
-  for (const bumper of BUMPER) {
-    const dx = b.x - bumper.x;
-    const dy = b.y - bumper.y;
-    const d = Math.hypot(dx, dy);
-    if (d < bumper.radius + BALL.radius) {
-      const nx = dx / (d || 1);
-      const ny = dy / (d || 1);
-      b.x = bumper.x + nx * (bumper.radius + BALL.radius);
-      b.y = bumper.y + ny * (bumper.radius + BALL.radius);
-      const dot = b.vx * nx + b.vy * ny;
-      b.vx = (b.vx - 2 * dot * nx) * BALL.restitution + nx * 120;
-      b.vy = (b.vy - 2 * dot * ny) * BALL.restitution + ny * 120;
-      world.score += bumper.score;
-      ev |= EVENT_BUMPER;
+    for (const b of state.bumpers) {
+      const dx = state.ball.x - b.x;
+      const dy = state.ball.y - b.y;
+      const d = Math.hypot(dx, dy);
+      if (d < b.r + BALL.radius) {
+        const nx = dx / (d || 1);
+        const ny = dy / (d || 1);
+        state.ball.x = b.x + nx * (b.r + BALL.radius);
+        state.ball.y = b.y + ny * (b.r + BALL.radius);
+        const dot = state.ball.vx * nx + state.ball.vy * ny;
+        state.ball.vx = (state.ball.vx - 2 * dot * nx) * BALL.restitution;
+        state.ball.vy = (state.ball.vy - 2 * dot * ny) * BALL.restitution;
+        state.score += b.score;
+        ev |= EVENT_BUMPER;
+      }
     }
-  }
 
-  for (const t of world.targets) {
-    if (t.down) continue;
-    if (b.x + BALL.radius > t.x && b.x - BALL.radius < t.x + t.width &&
-        b.y + BALL.radius > t.y && b.y - BALL.radius < t.y + t.height) {
-      t.down = true;
-      world.score += TARGET.score;
-      ev |= EVENT_TARGET;
+    for (const t of state.targets) {
+      if (t.down) continue;
+      if (state.ball.x > t.x - BALL.radius && state.ball.x < t.x + t.w + BALL.radius &&
+          state.ball.y > t.y - BALL.radius && state.ball.y < t.y + t.h + BALL.radius) {
+        t.down = true;
+        state.score += TARGET.score;
+        ev |= EVENT_TARGET;
+      }
     }
-  }
 
-  if (b.y > FIELD.drainY) {
-    world.ball = null;
-    world.state = STATE_READY;
-    ev |= EVENT_DRAIN;
+    if (state.ball.y > FIELD.drainY) {
+      ev |= EVENT_DRAIN;
+      state.state = STATE_OVER;
+      return ev;
+    }
     return ev;
   }
 
-  if (world.targets.every((t) => t.down)) {
-    world.targets = makeTargets();
-    world.score += LEVEL.targets * 100;
-  }
-
-  return ev;
+  return { ...state, resetBall, step };
 }

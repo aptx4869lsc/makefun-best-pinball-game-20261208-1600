@@ -11,31 +11,24 @@ export const SCREEN_OVER = 'over';
 export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d');
   let scale = 1;
-  let ox = 0;
-  let oy = 0;
 
   function resize() {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    canvas.width = w;
-    canvas.height = h;
-    scale = Math.min(w / FIELD.width, h / FIELD.height);
-    ox = (w - FIELD.width * scale) / 2;
-    oy = (h - FIELD.height * scale) / 2;
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    scale = Math.min(canvas.width / FIELD.width, canvas.height / FIELD.height);
   }
   window.addEventListener('resize', resize);
   resize();
 
-  function tx(x) { return ox + x * scale; }
-  function ty(y) { return oy + y * scale; }
+  function tx(x) { return (canvas.width - FIELD.width * scale) / 2 + x * scale; }
+  function ty(y) { return (canvas.height - FIELD.height * scale) / 2 + y * scale; }
 
   function drawField() {
     ctx.fillStyle = PALETTE.field;
     ctx.fillRect(tx(0), ty(0), FIELD.width * scale, FIELD.height * scale);
-    ctx.fillStyle = PALETTE.wall;
-    ctx.fillRect(tx(0), ty(0), FIELD.width * scale, FIELD.wall * scale);
-    ctx.fillRect(tx(0), ty(0), FIELD.wall * scale, FIELD.height * scale);
-    ctx.fillRect(tx(FIELD.width - FIELD.wall), ty(0), FIELD.wall * scale, FIELD.height * scale);
+    ctx.strokeStyle = PALETTE.wall;
+    ctx.lineWidth = 4 * scale;
+    ctx.strokeRect(tx(FIELD.wall), ty(FIELD.wall), (FIELD.width - 2 * FIELD.wall) * scale, (FIELD.height - 2 * FIELD.wall) * scale);
   }
 
   function drawBall(b) {
@@ -45,75 +38,67 @@ export function createRenderer(canvas) {
     ctx.fill();
   }
 
-  function drawFlipper(flipper, active) {
-    const angle = active ? FLIPPER.activeAngle : FLIPPER.restAngle;
-    const cx = flipper === 'left' ? FLIPPER.leftX : FLIPPER.rightX;
-    const dir = flipper === 'left' ? 1 : -1;
+  function drawFlipper(side, held) {
+    const f = side === 'left' ? FLIPPER : { ...FLIPPER, pivotX: FIELD.width - FLIPPER.pivotX };
+    const angle = held ? f.activeAngle : f.restAngle;
     ctx.save();
-    ctx.translate(tx(cx), ty(FLIPPER.pivotY));
-    ctx.rotate(angle * dir);
+    ctx.translate(tx(f.pivotX), ty(f.pivotY));
+    ctx.rotate(angle);
     ctx.fillStyle = PALETTE.flipper;
-    ctx.fillRect(-FLIPPER.width * scale / 2, -FLIPPER.height * scale / 2, FLIPPER.width * scale, FLIPPER.height * scale);
+    ctx.fillRect(-f.width * scale, -f.height * scale / 2, f.width * scale, f.height * scale);
     ctx.restore();
   }
 
-  function drawBumpers() {
+  function drawHud(world) {
+    ctx.fillStyle = PALETTE.text;
+    ctx.font = FONT;
+    ctx.textAlign = 'left';
+    ctx.fillText(`SCORE ${world.score}`, tx(FIELD.wall), ty(16));
+    ctx.textAlign = 'right';
+    ctx.fillText(`BALLS ${world.lives}`, tx(FIELD.width - FIELD.wall), ty(16));
+  }
+
+  function drawPanel(title, lines) {
+    ctx.fillStyle = 'rgba(11,13,22,0.82)';
+    ctx.fillRect(tx(0), ty(0), FIELD.width * scale, FIELD.height * scale);
+    ctx.fillStyle = PALETTE.text;
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 34px monospace';
+    ctx.fillText(title, tx(FIELD.width / 2), ty(300));
+    ctx.font = '16px monospace';
+    lines.forEach((line, i) => ctx.fillText(line, tx(FIELD.width / 2), ty(360 + i * 28)));
+  }
+
+  return {
+    draw(screen, world, held) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = PALETTE.backdrop;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      drawField();
+      if (screen === SCREEN_PLAY) {
+        world.bumpers.forEach(drawBumper);
+        world.targets.forEach(drawTarget);
+        drawFlipper('left', held.left);
+        drawFlipper('right', held.right);
+        drawBall(world.ball);
+        drawHud(world);
+      } else if (screen === SCREEN_TITLE) {
+        drawPanel('NEON PINBALL', ['Space to launch', 'Arrows to flip', 'Clear the drop targets']);
+      } else {
+        drawPanel('GAME OVER', [`Score ${world.score}`, 'Space to restart']);
+      }
+    },
+  };
+
+  function drawBumper(b) {
     ctx.fillStyle = PALETTE.bumper;
-    for (const b of BUMPER) {
-      ctx.beginPath();
-      ctx.arc(tx(b.x), ty(b.y), b.radius * scale, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    ctx.beginPath();
+    ctx.arc(tx(b.x), ty(b.y), b.r * scale, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  function drawTargets(world) {
-    for (const t of world.targets) {
-      ctx.fillStyle = t.down ? PALETTE.targetDown : PALETTE.target;
-      ctx.fillRect(tx(t.x), ty(t.y), t.width * scale, t.height * scale);
-    }
+  function drawTarget(t) {
+    ctx.fillStyle = t.down ? '#2a3350' : PALETTE.target;
+    ctx.fillRect(tx(t.x), ty(t.y), t.w * scale, t.h * scale);
   }
-
-  function drawHUD(world) {
-    ctx.fillStyle = PALETTE.text;
-    ctx.font = FONT;
-    ctx.fillText(`SCORE ${world.score}`, tx(FIELD.wall + 8), ty(FIELD.wall + 22));
-    ctx.fillText(`LIVES ${world.lives}`, tx(FIELD.width - FIELD.wall - 80), ty(FIELD.wall + 22));
-  }
-
-  function drawTitle() {
-    ctx.fillStyle = PALETTE.text;
-    ctx.font = '32px "Courier New", monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('NEON PINBALL', tx(FIELD.width / 2), ty(FIELD.height / 2 - 40));
-    ctx.font = FONT;
-    ctx.fillText('PRESS SPACE TO LAUNCH', tx(FIELD.width / 2), ty(FIELD.height / 2 + 10));
-    ctx.textAlign = 'left';
-  }
-
-  function drawOver(world) {
-    ctx.fillStyle = PALETTE.text;
-    ctx.font = '32px "Courier New", monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('GAME OVER', tx(FIELD.width / 2), ty(FIELD.height / 2 - 40));
-    ctx.font = FONT;
-    ctx.fillText(`FINAL SCORE ${world.score}`, tx(FIELD.width / 2), ty(FIELD.height / 2 + 10));
-    ctx.fillText('PRESS SPACE TO RESTART', tx(FIELD.width / 2), ty(FIELD.height / 2 + 40));
-    ctx.textAlign = 'left';
-  }
-
-  function draw(screen, world, held) {
-    ctx.fillStyle = PALETTE.bg;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    drawField();
-    drawBumpers();
-    drawTargets(world);
-    drawFlipper('left', held.left);
-    drawFlipper('right', held.right);
-    if (world.ball) drawBall(world.ball);
-    drawHUD(world);
-    if (screen === SCREEN_TITLE) drawTitle();
-    if (screen === SCREEN_OVER) drawOver(world);
-  }
-
-  return { draw };
 }

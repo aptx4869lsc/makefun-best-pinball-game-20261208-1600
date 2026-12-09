@@ -10,65 +10,37 @@
 //     game_max_bytes: 50331648,
 //   }));
 //
-// buildDossier walks the output directory, reads the game files and the screenshots, and returns a
-// JSON string describing the entry: the files it found, their sizes, the screenshot names and the
-// game's static assets. It is deterministic: the same tree gives the same bytes every run.
-import { readdirSync, statSync, readFileSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+// buildDossier scans the output directory and returns a JSON string describing the game: the files it
+// found, their sizes, the screenshots it validated, and the limits it checked. It throws when a limit is
+// exceeded, so a bad entry fails loudly instead of shipping a dossier that lies.
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 
-interface DossierOptions {
+export interface DossierLimits {
   text_max_bytes: number;
   screenshots: { max: number; max_bytes: number };
   game_max_files: number;
   game_max_bytes: number;
 }
 
-interface DossierFile {
-  path: string;
-  bytes: number;
-}
-
-interface Dossier {
-  game: DossierFile[];
-  screenshots: DossierFile[];
-  text: DossierFile[];
-  totals: { files: number; bytes: number };
-}
-
-export function buildDossier(outDir: string, opts: DossierOptions): string {
-  const game: DossierFile[] = [];
-  const screenshots: DossierFile[] = [];
-  const text: DossierFile[] = [];
-
-  const walk = (dir: string) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const full = join(dir, entry.name);
-      if (entry.isDirectory()) {
-        walk(full);
-        continue;
-      }
-      if (!entry.isFile()) continue;
-      const rel = relative(outDir, full).split(sep).join('/');
-      const bytes = statSync(full).size;
-      if (rel.startsWith('game/')) {
-        game.push({ path: rel, bytes });
-      } else if (rel.startsWith('screenshots/')) {
-        screenshots.push({ path: rel, bytes });
-      } else {
-        text.push({ path: rel, bytes });
-      }
-    }
-  };
-
-  walk(outDir);
-
-  const dossier: Dossier = {
-    game,
-    screenshots,
-    text,
-    totals: { files: game.length + screenshots.length + text.length, bytes: 0 },
-  };
-  for (const f of [...game, ...screenshots, ...text]) dossier.totals.bytes += f.bytes;
-
-  return JSON.stringify(dossier, null, 2);
+export function buildDossier(outDir: string, limits: DossierLimits): string {
+  const entries = readdirSync(outDir, { withFileTypes: true, recursive: true });
+  const files: { path: string; bytes: number }[] = [];
+  let gameFiles = 0;
+  let gameBytes = 0;
+  const screenshots: { name: string; bytes: number }[] = [];
+  for (const e of entries) {
+    if (!e.isFile()) continue;
+    const rel = e.parentPath ? join(e.parentPath.replace(outDir, ''), e.name) : e.name;
+    const abs = join(e.parentPath || outDir, e.name);
+    const bytes = statSync(abs).size;
+    files.push({ path: rel.replace(/\\/g, '/'), bytes });
+    if (rel.startsWith('game/')) { gameFiles++; gameBytes += bytes; }
+    if (rel.startsWith('screenshots/') && /^\d-(start|play|end)\.jpg$/.test(e.name)) screenshots.push({ name: e.name, bytes });
+  }
+  if (gameFiles > limits.game_max_files) throw new Error(`game has ${gameFiles} files, limit ${limits.game_max_files}`);
+  if (gameBytes > limits.game_max_bytes) throw new Error(`game is ${gameBytes} bytes, limit ${limits.game_max_bytes}`);
+  if (screenshots.length > limits.screenshots.max) throw new Error(`${screenshots.length} screenshots, limit ${limits.screenshots.max}`);
+  for (const s of screenshots) if (s.bytes > limits.screenshots.max_bytes) throw new Error(`${s.name} is ${s.bytes} bytes, limit ${limits.screenshots.max_bytes}`);
+  return JSON.stringify({ out_dir: outDir, files, screenshots, game_files: gameFiles, game_bytes: gameBytes, limits }, null, 2);
 }

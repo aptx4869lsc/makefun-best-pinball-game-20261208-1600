@@ -21,25 +21,26 @@ function toTitle() {
   screen = SCREEN_TITLE;
 }
 
-function toPlay() {
-  if (world.state === STATE_READY) screen = SCREEN_PLAY;
-}
-
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   acc += dt;
-  const actions = input.takeActions();
+  const actions = input.take();
   if (actions & ACTION_PAUSE) screen = screen === SCREEN_PLAY ? SCREEN_TITLE : SCREEN_PLAY;
-  if (screen === SCREEN_TITLE && (actions & ACTION_LAUNCH)) toPlay();
+  if (screen === SCREEN_TITLE && (actions & ACTION_LAUNCH)) {
+    world = createWorld(random);
+    screen = SCREEN_PLAY;
+  }
   while (acc >= STEP) {
     acc -= STEP;
     if (screen === SCREEN_PLAY) {
-      const ev = world.step(input.held, actions & ACTION_LAUNCH);
+      const ev = world.step(input.held, actions & ACTION_LAUNCH ? STEP * 3 : 0);
       if (ev & EVENT_DRAIN) {
-        if (--world.lives <= 0) screen = SCREEN_OVER;
-        else world = createWorld(random);
+        world.lives -= 1;
+        if (world.lives <= 0) { screen = SCREEN_OVER; break; }
+        world.resetBall();
       }
+      if (world.state === STATE_OVER) screen = SCREEN_OVER;
     }
   }
   renderer.draw(screen, world, input.held);
