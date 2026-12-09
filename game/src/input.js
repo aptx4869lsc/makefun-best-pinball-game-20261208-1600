@@ -14,7 +14,7 @@ export function createInput(target) {
       case 'ArrowLeft': case 'KeyA': held.left = true; break;
       case 'ArrowRight': case 'KeyD': held.right = true; break;
       case 'Space': queued |= ACTION_LAUNCH; break;
-      case 'KeyP': case 'Escape': queued |= ACTION_PAUSE; break;
+      case 'KeyP': queued |= ACTION_PAUSE; break;
       default: return;
     }
     e.preventDefault();

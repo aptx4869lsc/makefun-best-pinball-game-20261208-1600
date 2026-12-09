@@ -16,57 +16,63 @@ export function createRenderer(canvas) {
     canvas.height = FIELD.height * scale;
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
   }
-  window.addEventListener('resize', fit);
-  fit();
-  function draw(world, screen) {
-    ctx.fillStyle = PALETTE.bg;
-    ctx.fillRect(0, 0, FIELD.width, FIELD.height);
-    ctx.fillStyle = PALETTE.field;
-    ctx.fillRect(FIELD.wall, FIELD.wall, FIELD.width - 2 * FIELD.wall, FIELD.height - 2 * FIELD.wall);
-    ctx.strokeStyle = PALETTE.wall;
-    ctx.lineWidth = FIELD.wall;
-    ctx.strokeRect(FIELD.wall / 2, FIELD.wall / 2, FIELD.width - FIELD.wall, FIELD.height - FIELD.wall);
-    for (const b of world.bumpers) {
-      ctx.fillStyle = PALETTE.bumper;
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    for (const t of world.targets) {
-      if (!t.alive) continue;
-      ctx.fillStyle = PALETTE.target;
-      ctx.fillRect(t.x, t.y, t.w, t.h);
-    }
-    ctx.fillStyle = PALETTE.flipper;
-    for (const f of world.flippers) {
-      ctx.save();
-      ctx.translate(f.pivotX, f.pivotY);
-      ctx.rotate(f.angle);
-      ctx.fillRect(0, -f.height / 2, f.width, f.height);
-      ctx.restore();
-    }
-    ctx.fillStyle = PALETTE.ball;
-    ctx.beginPath();
-    ctx.arc(world.ball.x, world.ball.y, BALL.radius, 0, Math.PI * 2);
-    ctx.fill();
+    function drawPanel(title, lines) {
+    ctx.fillStyle = 'rgba(11,13,22,0.86)';
+    ctx.fillRect(0, 260, FIELD.width, 200);
+    ctx.fillStyle = PALETTE.accent;
+    ctx.font = 'bold 34px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(title, FIELD.width / 2, 320);
     ctx.fillStyle = PALETTE.text;
     ctx.font = FONT;
-    ctx.fillText(`SCORE ${world.score}`, FIELD.wall + 8, FIELD.wall + 22);
-    ctx.fillText(`LIVES ${world.lives}`, FIELD.width - FIELD.wall - 80, FIELD.wall + 22);
-    if (screen === SCREEN_TITLE) {
-      ctx.fillStyle = PALETTE.accent;
-      ctx.font = '32px monospace';
-      ctx.fillText('NEON PINBALL', FIELD.width / 2 - 110, FIELD.height / 2);
-      ctx.font = FONT;
-      ctx.fillText('press space', FIELD.width / 2 - 50, FIELD.height / 2 + 40);
-    }
-    if (screen === SCREEN_OVER) {
-      ctx.fillStyle = PALETTE.accent;
-      ctx.font = '32px monospace';
-      ctx.fillText('GAME OVER', FIELD.width / 2 - 90, FIELD.height / 2);
-      ctx.font = FONT;
-      ctx.fillText('press space', FIELD.width / 2 - 50, FIELD.height / 2 + 40);
-    }
+    lines.forEach((line, i) => ctx.fillText(line, FIELD.width / 2, 370 + i * 28));
   }
-  return { draw };
+  return {
+    draw(screen, world) {
+      fit();
+      ctx.fillStyle = PALETTE.bg;
+      ctx.fillRect(0, 0, FIELD.width, FIELD.height);
+      ctx.fillStyle = PALETTE.field;
+      ctx.fillRect(FIELD.wall, FIELD.wall, FIELD.width - 2 * FIELD.wall, FIELD.height - 2 * FIELD.wall);
+      // Walls
+      ctx.fillStyle = PALETTE.wall;
+      ctx.fillRect(0, 0, FIELD.wall, FIELD.height);
+      ctx.fillRect(FIELD.width - FIELD.wall, 0, FIELD.wall, FIELD.height);
+      // Bumpers
+      world.bumpers.forEach((b) => {
+        ctx.fillStyle = PALETTE.bumper;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      // Drop targets
+      world.targets.forEach((t) => {
+        if (t.down) return;
+        ctx.fillStyle = PALETTE.target;
+        ctx.fillRect(t.x, t.y, t.w, t.h);
+      });
+      // Flippers
+      world.flippers.forEach((f) => {
+        ctx.save();
+        ctx.translate(f.pivotX, f.pivotY);
+        ctx.rotate(f.angle);
+        ctx.fillStyle = PALETTE.flipper;
+        ctx.fillRect(0, -f.height / 2, f.width, f.height);
+        ctx.restore();
+      });
+      // Ball
+      ctx.fillStyle = PALETTE.ball;
+      ctx.beginPath();
+      ctx.arc(world.ball.x, world.ball.y, BALL.radius, 0, Math.PI * 2);
+      ctx.fill();
+      // HUD
+      ctx.fillStyle = PALETTE.text;
+      ctx.font = FONT;
+      ctx.textAlign = 'left';
+      ctx.fillText(`SCORE ${world.score}`, 40, 40);
+      ctx.fillText(`LIVES ${world.lives}`, 40, 64);
+      if (screen === SCREEN_TITLE) drawPanel('NEON PINBALL', ['Space to launch', 'Arrows to flip']);
+      if (screen === SCREEN_OVER) drawPanel('GAME OVER', [`Final score ${world.score}`, 'Space to restart']);
+    },
+  };
 }

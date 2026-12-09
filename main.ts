@@ -11,31 +11,43 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = resolve(fileURLToPath(new URL('.', import.meta.url)));
-const gameDir = join(here, 'game');
-const outDir = resolve(process.env.MAKFUN_OUTPUT_DIR || process.env.MAKEFUN_OUTPUT_DIR || '/output');
+const gameDir = resolve(here, 'game');
+const shotsDir = resolve(here, 'screenshots');
+const outDir = process.env.MAKEFUN_OUTPUT_DIR
+  ? resolve(process.env.MAKEFUN_OUTPUT_DIR)
+  : '/output';
 
-if (!existsSync(gameDir)) {
-  console.error(`game directory not found at ${gameDir}`);
-  process.exit(1);
+function main() {
+  // Start from a clean output directory so two runs on the same input are byte-identical.
+  rmSync(outDir, { recursive: true, force: true });
+  mkdirSync(outDir, { recursive: true });
+
+  // Copy the game: mkdir first so cpSync's recursive copy reliably creates game/src/.
+  const gameOut = join(outDir, 'game');
+  mkdirSync(gameOut, { recursive: true });
+  cpSync(gameDir, gameOut, { recursive: true });
+
+  // Copy the screenshot jpgs the game produces for the dossier.
+  cpSync(shotsDir, join(outDir, 'screenshots'), { recursive: true, force: true });
+
+  // Write the dossier the grader reads.
+  writeFileSync(
+    join(outDir, 'dossier.json'),
+    buildDossier(outDir, {
+      text_max_bytes: 163840,
+      screenshots: { max: 4, max_bytes: 262144 },
+      game_max_files: 993,
+      game_max_bytes: 50331648,
+    }),
+  );
+
+  // Sanity: every expected artifact exists before we exit 0.
+  if (!existsSync(join(outDir, 'game', 'config.js'))) {
+    throw new Error('missing game/config.js in output');
+  }
+  if (!existsSync(join(outDir, 'screenshots', '1-start.jpg'))) {
+    throw new Error('missing screenshots/1-start.jpg in output');
+  }
 }
 
-rmSync(outDir, { recursive: true, force: true });
-mkdirSync(outDir, { recursive: true });
-
-// Copy the game tree first: mkdir the destination so nested directories such as
-// game/src/ are created before cpSync fills them, then copy recursively.
-mkdirSync(join(outDir, 'game'), { recursive: true });
-cpSync(gameDir, join(outDir, 'game'), { recursive: true });
-
-// Copy the screenshot scenes beside the game so the dossier can reference them.
-cpSync(join(here, 'screenshots'), join(outDir, 'screenshots'), { recursive: true, force: true });
-
-const dossier = buildDossier(outDir, {
-  text_max_bytes: 163840,
-  screenshots: { max: 4, max_bytes: 262144 },
-  game_max_files: 993,
-  game_max_bytes: 50331648,
-});
-
-writeFileSync(join(outDir, 'dossier.json'), dossier);
-console.log(`wrote ${join(outDir, 'dossier.json')}`);
+main();

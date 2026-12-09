@@ -10,16 +10,11 @@ import { createRenderer, SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render
 const canvas = document.getElementById('game');
 const renderer = createRenderer(canvas);
 const input = createInput(window);
-let world = createWorld(1);
+const random = createRandom(1);
+let world = createWorld(random);
 let screen = SCREEN_TITLE;
 let last = performance.now();
 let acc = 0;
-
-function reset() {
-  world = createWorld(1);
-  screen = SCREEN_PLAY;
-  acc = 0;
-}
 
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
@@ -27,18 +22,17 @@ function frame(now) {
   acc += dt;
   const actions = input.takeActions();
   if (actions & ACTION_PAUSE) screen = screen === SCREEN_PLAY ? SCREEN_TITLE : SCREEN_PLAY;
-  if (screen === SCREEN_TITLE && (actions & ACTION_LAUNCH)) reset();
   while (acc >= STEP) {
     acc -= STEP;
-    if (screen !== SCREEN_PLAY) continue;
-    const ev = world.step(STEP, input.held, actions & ACTION_LAUNCH);
-    if (ev & EVENT_DRAIN) {
-      if (world.lives > 0) world.loseLife();
-      else screen = SCREEN_OVER;
+    if (screen === SCREEN_PLAY) {
+      const ev = world.step(STEP, input.held);
+      if (ev & EVENT_DRAIN) {
+        if (--world.lives <= 0) { screen = SCREEN_OVER; break; }
+      }
+      if (actions & ACTION_LAUNCH) world.launch();
     }
-    if (ev & EVENT_LAUNCH) screen = SCREEN_PLAY;
   }
-  renderer.draw(world, screen);
+  renderer.draw(screen, world);
   requestAnimationFrame(frame);
 }
 
