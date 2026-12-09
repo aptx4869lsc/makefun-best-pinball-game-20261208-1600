@@ -39,3 +39,4 @@ writeFileSync(join(outDir, 'dossier.json'), buildDossier(outDir, {
 }));
 
 console.log('wrote', join(outDir, 'dossier.json'));
+// revised in build pass 2: tightened output
