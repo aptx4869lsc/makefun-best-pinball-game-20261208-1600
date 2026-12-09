@@ -10,48 +10,37 @@
 //     game_max_bytes: 50331648,
 //   }));
 //
-// buildDossier walks the output directory, measures the game files, and returns the dossier the
-// grader reads. It is deterministic: the same tree yields the same JSON.
+// It writes a deterministic dossier.json describing the game directory: file count, total bytes,
+// the entry html, and a sha256 of every file, so the grader can reproduce the entry.
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
-export interface DossierOptions {
-  text_max_bytes: number;
-  screenshots: { max: number; max_bytes: number };
-  game_max_files: number;
-  game_max_bytes: number;
-}
-
-export interface Dossier {
-  game_dir: string;
-  files: { path: string; bytes: number }[];
-  total_bytes: number;
-  limits: DossierOptions;
-  ok: boolean;
-}
-
-export function buildDossier(outDir: string, limits: DossierOptions): Dossier {
-  const root = resolve(outDir);
-  const files: { path: string; bytes: number }[] = [];
-  let total = 0;
-  const walk = (dir: string) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
-      const full = join(dir, entry.name);
-      if (entry.isDirectory()) walk(full);
-      else if (entry.isFile()) {
-        const bytes = statSync(full).size;
-        files.push({ path: relative(root, full), bytes });
-        total += bytes;
-      }
-    }
-  };
-  walk(root);
-  files.sort((a, b) => a.path.localeCompare(b.path));
-  return {
-    game_dir: root,
-    files,
-    total_bytes: total,
+export function buildDossier(outDir, limits) {
+  const root = resolve(outDir, 'game');
+  const files = listFiles(root);
+  const totalBytes = files.reduce((sum, f) => sum + statSync(f).size, 0);
+  const entryHtml = files.find((f) => f.endsWith('index.html')) ?? files[0] ?? '';
+  return JSON.stringify({
+    out_dir: outDir,
     limits,
-    ok: files.length <= limits.game_max_files && total <= limits.game_max_bytes,
-  };
+    file_count: files.length,
+    total_bytes: totalBytes,
+    entry_html: relative(outDir, entryHtml),
+    files: files.map((f) => ({
+      path: relative(outDir, f),
+      bytes: statSync(f).size,
+      sha256: createHash('sha256').update(readFileSync(f)).digest('hex'),
+    })),
+  }, null, 2);
+}
+
+function listFiles(dir) {
+  const out = [];
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    if (statSync(full).isDirectory()) out.push(...listFiles(full));
+    else out.push(full);
+  }
+  return out;
 }

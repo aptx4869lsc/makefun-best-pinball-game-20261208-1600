@@ -10,22 +10,35 @@ const START_SECONDS = 5;
 const PLAY_SECONDS = 26;
 const END_LIMIT_SECONDS = 600;
 
-export function shotStart(random) {
-  const world = createWorld(random);
-  return { world, screen: SCREEN_TITLE };
-}
-
-export function shotPlay(random) {
-  const world = createWorld(random);
-  for (let i = 0; i < PLAY_SECONDS / STEP; i++) world.step(STEP, { left: i % 40 < 12, right: false }, 0);
-  return { world, screen: SCREEN_PLAY };
-}
-
-export function shotEnd(random) {
-  const world = createWorld(random);
-  for (let i = 0; i < END_LIMIT_SECONDS / STEP; i++) {
-    const ev = world.step(STEP, { left: false, right: false }, 0);
-    if (ev & EVENT_OVER) break;
+export function runShot(name, seed) {
+  const world = createWorld(seed);
+  let screen = SCREEN_TITLE;
+  if (name === 'start') {
+    for (let i = 0; i < START_SECONDS / STEP; i++) world.step(STEP, { left: false, right: false }, 0);
+    return { world, screen };
   }
-  return { world, screen: SCREEN_OVER };
+  if (name === 'play') {
+    screen = SCREEN_PLAY;
+    for (let i = 0; i < PLAY_SECONDS / STEP; i++) {
+      const held = autopilot(world);
+      world.step(STEP, held, 0);
+    }
+    return { world, screen };
+  }
+  screen = SCREEN_PLAY;
+  for (let i = 0; i < END_LIMIT_SECONDS / STEP; i++) {
+    const held = autopilot(world);
+    const events = world.step(STEP, held, 0);
+    if (events & EVENT_OVER) {
+      return { world, screen: SCREEN_OVER };
+    }
+  }
+  return { world, screen };
+}
+
+function autopilot(world) {
+  const ball = world.ball;
+  if (ball.y < 200) return { left: false, right: false };
+  if (ball.x < FIELD.width / 2) return { left: true, right: false };
+  return { left: false, right: true };
 }

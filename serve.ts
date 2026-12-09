@@ -10,22 +10,32 @@ const args = process.argv.slice(2);
 const portIndex = args.indexOf('--port');
 const port = portIndex >= 0 ? Number(args[portIndex + 1]) : 8080;
 
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const types = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+};
 
 createServer((req, res) => {
-  const urlPath = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
-  const rel = normalize(urlPath).replace(/^([/\\])+/, '');
-  const filePath = join(root, rel);
-  if (!filePath.startsWith(root + sep) && filePath !== root) {
-    res.writeHead(403).end('forbidden');
+  const url = decodeURIComponent(req.url.split('?')[0]);
+  const path = normalize(join(root, url));
+  if (!path.startsWith(root + sep) && path !== root) {
+    res.writeHead(403).end();
     return;
   }
   try {
-    const stat = statSync(filePath);
-    if (!stat.isFile()) { res.writeHead(404).end('not found'); return; }
-    res.writeHead(200, { 'content-type': types[extname(filePath)] ?? 'application/octet-stream' });
-    createReadStream(filePath).pipe(res);
+    const stat = statSync(path);
+    if (!stat.isFile()) {
+      res.writeHead(404).end();
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': types[extname(path)] ?? 'application/octet-stream' });
+    createReadStream(path).pipe(res);
   } catch {
-    res.writeHead(404).end('not found');
+    res.writeHead(404).end();
   }
-}).listen(port, () => console.log(`serving ${root} at http://localhost:${port}`));
+}).listen(port, () => {
+  console.log(`Neon Pinball served at http://localhost:${port}`);
+});

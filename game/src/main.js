@@ -10,42 +10,49 @@ import { createRenderer, SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render
 const canvas = document.getElementById('game');
 const renderer = createRenderer(canvas);
 const input = createInput(window);
-const random = createRandom(20261208);
-let world = createWorld(random);
+
+const params = new URLSearchParams(location.search);
+const seed = Number(params.get('seed') ?? 1) || 1;
+const shot = params.get('shot');
+
+let world = createWorld(seed);
 let screen = SCREEN_TITLE;
 let last = performance.now();
 let acc = 0;
 
 function toTitle() {
-  world = createWorld(random);
+  world = createWorld(seed);
   screen = SCREEN_TITLE;
 }
 
 function toPlay() {
-  if (world.state === STATE_READY) screen = SCREEN_PLAY;
+  screen = SCREEN_PLAY;
 }
 
 function frame(now) {
-  const dt = Math.min((now - last) / 1000, 0.25);
+  const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   acc += dt;
-  let guard = 0;
-  while (acc >= STEP && guard < 8) {
-    const actions = input.take();
-    if (screen === SCREEN_TITLE && (actions & ACTION_LAUNCH)) toPlay();
-    if (screen === SCREEN_PLAY && (actions & ACTION_PAUSE)) { screen = SCREEN_TITLE; }
-    if (screen === SCREEN_PLAY) {
-      const ev = world.step(STEP, input.held, actions & ACTION_LAUNCH);
-      if (ev & EVENT_DRAIN) {
-        if (world.state === STATE_OVER) screen = SCREEN_OVER;
-        else { world = createWorld(random); screen = SCREEN_PLAY; }
+  let actions = 0;
+  while (acc >= STEP) {
+    acc -= STEP;
+    actions = world.step(STEP, input.held, input.takeActions() | actions);
+    if (screen === SCREEN_PLAY && (actions & EVENT_DRAIN)) {
+      if (world.state === STATE_OVER) {
+        screen = SCREEN_OVER;
+      } else {
+        screen = SCREEN_READY;
       }
     }
-    acc -= STEP;
-    guard++;
   }
   renderer.draw(world, screen);
   requestAnimationFrame(frame);
 }
 
+input.destroy();
+window.addEventListener('keydown', (e) => {
+  if (screen === SCREEN_TITLE && e.code === 'Space') toPlay();
+  else if (screen === SCREEN_OVER && e.code === 'Space') toTitle();
+  else if (screen === SCREEN_READY && e.code === 'Space') toPlay();
+});
 requestAnimationFrame(frame);

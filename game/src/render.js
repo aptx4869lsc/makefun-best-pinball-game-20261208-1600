@@ -13,64 +13,57 @@ export function createRenderer(canvas) {
   let scale = 1;
 
   function resize() {
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.floor(window.innerWidth * dpr);
+    canvas.height = Math.floor(window.innerHeight * dpr);
     scale = Math.min(canvas.width / FIELD.width, canvas.height / FIELD.height);
   }
   window.addEventListener('resize', resize);
   resize();
 
-  function tx(x) { return (canvas.width - FIELD.width * scale) / 2 + x * scale; }
-  function ty(y) { return (canvas.height - FIELD.height * scale) / 2 + y * scale; }
+  function applyTransform() {
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    ctx.translate((canvas.width / scale - FIELD.width) / 2, (canvas.height / scale - FIELD.height) / 2);
+  }
 
-  function draw() {
+  function drawBackground() {
     ctx.fillStyle = PALETTE.backdrop;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.save();
-    ctx.translate(tx(0), ty(0));
-    ctx.scale(scale, scale);
-    drawField();
-    ctx.restore();
-  }
-
-  function drawField() {
+    applyTransform();
     ctx.fillStyle = PALETTE.field;
     ctx.fillRect(0, 0, FIELD.width, FIELD.height);
-    ctx.fillStyle = PALETTE.wall;
-    ctx.fillRect(0, 0, FIELD.width, FIELD.wall);
-    ctx.fillRect(0, FIELD.height - FIELD.wall, FIELD.width, FIELD.wall);
-    ctx.fillRect(0, 0, FIELD.wall, FIELD.height);
-    ctx.fillRect(FIELD.width - FIELD.wall, 0, FIELD.wall, FIELD.height);
-    drawBumpers();
-    drawTargets();
-    drawFlippers();
-    drawBall();
-    drawHud();
   }
 
-  function drawBumpers() {
+  function drawWalls() {
+    ctx.fillStyle = PALETTE.wall;
+    ctx.fillRect(0, 0, FIELD.wall, FIELD.height);
+    ctx.fillRect(FIELD.width - FIELD.wall, 0, FIELD.wall, FIELD.height);
+    ctx.fillRect(0, 0, FIELD.width, FIELD.wall);
+  }
+
+  function drawBumpers(world) {
     for (const b of world.bumpers) {
       ctx.fillStyle = PALETTE.bumper;
       ctx.beginPath();
-      ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+      ctx.arc(b.x, b.y, BALL.radius + 8, 0, Math.PI * 2);
       ctx.fill();
     }
   }
 
-  function drawTargets() {
+  function drawTargets(world) {
     for (const t of world.targets) {
-      ctx.fillStyle = t.hit ? '#3a3f5c' : PALETTE.target;
+      ctx.fillStyle = t.down ? '#3a3f52' : PALETTE.target;
       ctx.fillRect(t.x, t.y, t.width, t.height);
     }
   }
 
-  function drawFlippers() {
+  function drawFlippers(world) {
     ctx.fillStyle = PALETTE.flipper;
     for (const f of world.flippers) {
       ctx.save();
-      ctx.translate(f.x, f.y);
+      ctx.translate(f.pivot.x, f.pivot.y);
       ctx.rotate(f.angle);
-      ctx.fillRect(0, -FLIPPER.height / 2, FLIPPER.width, FLIPPER.height);
+      ctx.fillRect(-FLIPPER.width / 2, -FLIPPER.height / 2, FLIPPER.width, FLIPPER.height);
       ctx.beginPath();
       ctx.arc(0, 0, FLIPPER_R, 0, Math.PI * 2);
       ctx.fill();
@@ -78,22 +71,68 @@ export function createRenderer(canvas) {
     }
   }
 
-  function drawBall() {
+  function drawBall(world) {
     ctx.fillStyle = PALETTE.ball;
     ctx.beginPath();
     ctx.arc(world.ball.x, world.ball.y, BALL.radius, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  function drawHud() {
+  function drawHUD(world) {
     ctx.fillStyle = PALETTE.text;
     ctx.font = FONT;
-    ctx.textBaseline = 'top';
-    ctx.fillText(`SCORE ${String(world.score).padStart(8, '0')}`, 40, 40);
-    ctx.fillText(`BALL ${world.balls}`, 40, 66);
-    ctx.fillStyle = PALETTE.dim;
-    ctx.fillText(`TARGETS ${world.targets.filter((t) => t.hit).length}/${world.targets.length}`, 340, 40);
+    ctx.textAlign = 'left';
+    ctx.fillText(`Score ${world.score}`, 40, 50);
+    ctx.textAlign = 'right';
+    ctx.fillText(`Lives ${world.lives}`, FIELD.width - 40, 50);
+    ctx.textAlign = 'center';
+    ctx.fillText(`Level ${world.level}`, FIELD.width / 2, 50);
   }
 
-  return { draw };
+  function drawTitle() {
+    ctx.fillStyle = 'rgba(5,8,20,0.72)';
+    ctx.fillRect(0, 0, FIELD.width, FIELD.height);
+    ctx.fillStyle = PALETTE.text;
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 44px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText('NEON', FIELD.width / 2, 300);
+    ctx.fillText('PINBALL', FIELD.width / 2, 350);
+    ctx.font = FONT;
+    ctx.fillText('Space to launch', FIELD.width / 2, 420);
+    ctx.fillText('Arrows to flip', FIELD.width / 2, 446);
+  }
+
+  function drawOver(world) {
+    ctx.fillStyle = 'rgba(5,8,20,0.78)';
+    ctx.fillRect(0, 0, FIELD.width, FIELD.height);
+    ctx.fillStyle = PALETTE.text;
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 40px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText('GAME OVER', FIELD.width / 2, 320);
+    ctx.font = FONT;
+    ctx.fillText(`Final score ${world.score}`, FIELD.width / 2, 380);
+    ctx.fillText('Space to restart', FIELD.width / 2, 420);
+  }
+
+  function drawReady() {
+    ctx.fillStyle = PALETTE.text;
+    ctx.textAlign = 'center';
+    ctx.font = FONT;
+    ctx.fillText('Space to launch', FIELD.width / 2, 560);
+  }
+
+  return {
+    draw(world, screen) {
+      drawBackground();
+      drawWalls();
+      drawBumpers(world);
+      drawTargets(world);
+      drawFlippers(world);
+      drawBall(world);
+      drawHUD(world);
+      if (screen === SCREEN_TITLE) drawTitle();
+      else if (screen === SCREEN_OVER) drawOver(world);
+      else if (screen === SCREEN_PLAY && world.state === STATE_READY) drawReady();
+    },
+  };
 }
