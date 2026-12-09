@@ -13,23 +13,15 @@ const port = portIndex >= 0 ? Number(args[portIndex + 1]) : 8080;
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
 
 createServer((req, res) => {
-  const urlPath = decodeURIComponent(req.url.split('?')[0]);
-  const filePath = normalize(join(root, urlPath));
-  if (!filePath.startsWith(root + sep) && filePath !== root) {
-    res.writeHead(403).end('forbidden');
-    return;
-  }
+  const url = normalize(decodeURIComponent(new URL(req.url || '/', 'http://x').pathname));
+  const file = resolve(join(root, url));
+  if (!file.startsWith(root + sep)) { res.writeHead(403); res.end(); return; }
   try {
-    const stat = statSync(filePath);
-    if (stat.isDirectory()) {
-      res.writeHead(403).end('forbidden');
-      return;
-    }
-    res.writeHead(200, { 'Content-Type': types[extname(filePath)] || 'application/octet-stream' });
-    createReadStream(filePath).pipe(res);
+    const stat = statSync(file);
+    if (stat.isDirectory()) { res.writeHead(302, { Location: join(url, 'index.html') }); res.end(); return; }
+    res.writeHead(200, { 'Content-Type': types[extname(file)] || 'application/octet-stream' });
+    createReadStream(file).pipe(res);
   } catch {
-    res.writeHead(404).end('not found');
+    res.writeHead(404); res.end('not found');
   }
-}).listen(port, () => {
-  console.log('serving game/ on http://localhost:' + port);
-});
+}).listen(port, () => console.log(`serving ${root} at http://localhost:${port}`));

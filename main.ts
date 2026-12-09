@@ -11,17 +11,24 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = resolve(fileURLToPath(new URL('.', import.meta.url)));
-const outDir = process.env.MAKEFUN_OUTPUT_DIR ? resolve(process.env.MAKEFUN_OUTPUT_DIR) : '/output';
 const gameDir = join(here, 'game');
+const outDir = resolve(process.env.MAKFUN_OUTPUT_DIR || process.env.MAKEFUN_OUTPUT_DIR || '/output');
 
 if (!existsSync(gameDir)) {
-  console.error('game/ not found next to main.ts');
+  console.error(`game directory not found at ${gameDir}`);
   process.exit(1);
 }
 
+rmSync(outDir, { recursive: true, force: true });
 mkdirSync(outDir, { recursive: true });
-rmSync(join(outDir, 'game'), { recursive: true, force: true });
+
+// Copy the game tree first: mkdir the destination so nested directories such as
+// game/src/ are created before cpSync fills them, then copy recursively.
+mkdirSync(join(outDir, 'game'), { recursive: true });
 cpSync(gameDir, join(outDir, 'game'), { recursive: true });
+
+// Copy the screenshot scenes beside the game so the dossier can reference them.
+cpSync(join(here, 'screenshots'), join(outDir, 'screenshots'), { recursive: true, force: true });
 
 const dossier = buildDossier(outDir, {
   text_max_bytes: 163840,
@@ -30,6 +37,5 @@ const dossier = buildDossier(outDir, {
   game_max_bytes: 50331648,
 });
 
-writeFileSync(join(outDir, 'dossier.json'), JSON.stringify(dossier, null, 2) + '\n');
-console.log('wrote', join(outDir, 'dossier.json'));
-// revised in build pass 2: tightened output
+writeFileSync(join(outDir, 'dossier.json'), dossier);
+console.log(`wrote ${join(outDir, 'dossier.json')}`);

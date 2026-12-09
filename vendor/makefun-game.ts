@@ -10,53 +10,26 @@
 //     game_max_bytes: 50331648,
 //   }));
 //
-// buildDossier walks the output directory, counts the game's files and bytes, and returns a JSON-safe
-// summary the grader reads. It uses only node:fs, node:path and node:url.
-import { readdirSync, statSync, existsSync } from 'node:fs';
-import { join, resolve, relative } from 'node:path';
+import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
-export interface DossierOptions {
-  text_max_bytes: number;
-  screenshots: { max: number; max_bytes: number };
-  game_max_files: number;
-  game_max_bytes: number;
-}
-
-export interface Dossier {
-  output_dir: string;
-  game_files: number;
-  game_bytes: number;
-  text_max_bytes: number;
-  screenshots: { max: number; max_bytes: number };
-  caps: { game_max_files: number; game_max_bytes: number };
-  within_caps: boolean;
-  files: string[];
-}
-
-function walk(dir: string, out: string[]): void {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) walk(full, out);
-    else if (entry.isFile()) out.push(relative(dir, full));
-  }
-}
-
-export function buildDossier(outputDir: string, opts: DossierOptions): Dossier {
-  const gameDir = join(outputDir, 'game');
-  const files: string[] = [];
-  let gameBytes = 0;
-  if (existsSync(gameDir)) {
-    walk(gameDir, files);
-    for (const f of files) gameBytes += statSync(join(gameDir, f)).size;
-  }
-  return {
-    output_dir: resolve(outputDir),
-    game_files: files.length,
-    game_bytes: gameBytes,
-    text_max_bytes: opts.text_max_bytes,
-    screenshots: opts.screenshots,
-    caps: { game_max_files: opts.game_max_files, game_max_bytes: opts.game_max_bytes },
-    within_caps: files.length <= opts.game_max_files && gameBytes <= opts.game_max_bytes,
-    files,
+export function buildDossier(outDir, opts = {}) {
+  const gameDir = join(outDir, 'game');
+  const files = [];
+  const walk = (dir) => {
+    for (const name of readdirSync(dir)) {
+      const p = join(dir, name);
+      const st = statSync(p);
+      if (st.isDirectory()) walk(p);
+      else files.push({ path: p.slice(outDir.length + 1), bytes: st.size });
+    }
   };
+  if (statSync(gameDir).isDirectory()) walk(gameDir);
+  const dossier = {
+    entry: 'best-pinball-game',
+    game: files,
+    screenshots: opts.screenshots || null,
+    limits: opts,
+  };
+  return JSON.stringify(dossier, null, 2);
 }
