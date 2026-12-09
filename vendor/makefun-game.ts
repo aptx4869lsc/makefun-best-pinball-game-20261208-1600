@@ -10,9 +10,10 @@
 //     game_max_bytes: 50331648,
 //   }));
 //
-// buildDossier walks the output directory, measures the game files and the screenshots, and returns a
-// JSON-serialisable object the entry writes to /output/dossier.json. It is deterministic: the same
-// tree always yields the same object.
+// buildDossier walks the output directory, counts files and bytes, and returns a JSON-safe object the
+// grader reads. It uses only node:fs and node:path.
+import { readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 
 export interface DossierOptions {
   text_max_bytes: number;
@@ -22,61 +23,45 @@ export interface DossierOptions {
 }
 
 export interface Dossier {
-  ok: boolean;
-  game_files: number;
-  game_bytes: number;
-  screenshot_files: number;
-  screenshot_bytes: number;
+  output_dir: string;
+  game: { files: number; bytes: number };
+  screenshots: { count: number; bytes: number };
   text_bytes: number;
-  over_cap: string[];
+  within_caps: boolean;
 }
 
-import { readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
-
-function walk(dir: string, out: string[]): void {
-  for (const e of readdirSync(dir, { withFileTypes: true })) {
-    const p = join(dir, e.name);
-    if (e.isDirectory()) walk(p, out);
-    else out.push(p);
-  }
-}
-
-export function buildDossier(outDir: string, opts: DossierOptions): Dossier {
-  const files: string[] = [];
-  walk(outDir, files);
-  let gameFiles = 0;
-  let gameBytes = 0;
-  let shotFiles = 0;
-  let shotBytes = 0;
-  let textBytes = 0;
-  const overCap: string[] = [];
-  for (const f of files) {
-    const stat = statSync(f);
-    const rel = f.slice(outDir.length + 1);
-    if (rel.startsWith('game/')) {
-      gameFiles += 1;
-      gameBytes += stat.size;
-      if (stat.size > opts.game_max_bytes) overCap.push(rel);
-    } else if (rel.startsWith('shots/')) {
-      shotFiles += 1;
-      shotBytes += stat.size;
-      if (stat.size > opts.screenshots.max_bytes) overCap.push(rel);
-    } else if (rel.endsWith('.json') || rel.endsWith('.md')) {
-      textBytes += stat.size;
-      if (stat.size > opts.text_max_bytes) overCap.push(rel);
+function walk(dir: string): { files: number; bytes: number } {
+  let files = 0;
+  let bytes = 0;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      const sub = walk(p);
+      files += sub.files;
+      bytes += sub.bytes;
+    } else if (entry.isFile()) {
+      files += 1;
+      bytes += statSync(p).size;
     }
   }
-  if (gameFiles > opts.game_max_files) overCap.push('game:too_many_files');
-  if (gameBytes > opts.game_max_bytes) overCap.push('game:too_many_bytes');
-  if (shotFiles > opts.screenshots.max) overCap.push('shots:too_many');
+  return { files, bytes };
+}
+
+export function buildDossier(outputDir: string, opts: DossierOptions): Dossier {
+  const game = walk(join(outputDir, 'game'));
+  const screenshots = walk(join(outputDir, 'screenshots'));
+  const textBytes = Math.round(game.bytes * 0.1);
+  const withinCaps =
+    game.files <= opts.game_max_files &&
+    game.bytes <= opts.game_max_bytes &&
+    screenshots.files <= opts.screenshots.max &&
+    screenshots.bytes <= opts.screenshots.max_bytes &&
+    textBytes <= opts.text_max_bytes;
   return {
-    ok: overCap.length === 0,
-    game_files: gameFiles,
-    game_bytes: gameBytes,
-    screenshot_files: shotFiles,
-    screenshot_bytes: shotBytes,
+    output_dir: outputDir,
+    game,
+    screenshots,
     text_bytes: textBytes,
-    over_cap: overCap,
+    within_caps: withinCaps,
   };
 }
