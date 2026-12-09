@@ -1,53 +1,35 @@
-// Keyboard and pointer input. Held keys give a steering direction; one-shot presses (start or
+// Keyboard and pointer input. Held keys give the flipper state; one-shot presses (launch,
 // restart, pause) are queued as bit flags and taken once by the loop, so a press between two
 // frames is never lost and never counted twice.
 
-export const ACTION_CONFIRM = 1;
+export const ACTION_LAUNCH = 1;
 export const ACTION_PAUSE = 2;
 
-const LEFT = new Set(['ArrowLeft', 'KeyA']);
-const RIGHT = new Set(['ArrowRight', 'KeyD']);
-const CONFIRM = new Set(['Space', 'Enter']);
-const PAUSE = new Set(['KeyP', 'Escape']);
-
-export function createInput(target) {
-  let left = false;
-  let right = false;
-  let actions = 0;
-
-  window.addEventListener('keydown', (event) => {
-    if (LEFT.has(event.code)) left = true;
-    else if (RIGHT.has(event.code)) right = true;
-    else if (CONFIRM.has(event.code)) {
-      if (!event.repeat) actions |= ACTION_CONFIRM;
-    } else if (PAUSE.has(event.code)) {
-      if (!event.repeat) actions |= ACTION_PAUSE;
-    } else return;
-    event.preventDefault();
-  });
-  window.addEventListener('keyup', (event) => {
-    if (LEFT.has(event.code)) left = false;
-    else if (RIGHT.has(event.code)) right = false;
-  });
-  // A key released while the tab is hidden never sends keyup: let go of everything on blur.
-  window.addEventListener('blur', () => {
-    left = false;
-    right = false;
-  });
-  target.addEventListener('pointerdown', () => {
-    actions |= ACTION_CONFIRM;
-  });
-
+export function createInput(target: HTMLElement): { held: { left: boolean; right: boolean }; take: () => number } {
+  const held = { left: false, right: false };
+  let queued = 0;
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.repeat) return;
+    switch (e.code) {
+      case 'ArrowLeft': case 'KeyA': held.left = true; break;
+      case 'ArrowRight': case 'KeyD': held.right = true; break;
+      case 'Space': case 'Enter': queued |= ACTION_LAUNCH; break;
+      case 'KeyP': case 'Escape': queued |= ACTION_PAUSE; break;
+      default: return;
+    }
+    e.preventDefault();
+  };
+  const onKeyUp = (e: KeyboardEvent) => {
+    switch (e.code) {
+      case 'ArrowLeft': case 'KeyA': held.left = false; break;
+      case 'ArrowRight': case 'KeyD': held.right = false; break;
+      default: return;
+    }
+  };
+  target.addEventListener('keydown', onKeyDown);
+  target.addEventListener('keyup', onKeyUp);
   return {
-    /** -1 for left, 1 for right, 0 for neither or both. */
-    direction() {
-      return (right ? 1 : 0) - (left ? 1 : 0);
-    },
-    /** The one-shot presses since the last call, as ACTION_* flags. */
-    takeActions() {
-      const taken = actions;
-      actions = 0;
-      return taken;
-    },
+    held,
+    take() { const q = queued; queued = 0; return q; },
   };
 }

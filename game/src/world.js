@@ -1,124 +1,169 @@
-// The game's rules and state, with no drawing and no browser in it: the player's paddle, the
-// pool of falling blocks and coins, spawning, collisions, score, lives and level. step() advances
-// one fixed step and returns what happened as bit flags, so the caller can react without the
-// world knowing about screens or sound. Nothing here allocates after createWorld returns.
-import { BLOCK, COIN, FIELD, LEVEL, LIVES, PLAYER, POOL_SIZE } from './config.js';
+// The game's rules and state, with no drawing and no browser in it: the ball, the two
+// flippers, bumpers, drop targets, walls, gravity and the drain. step() advances one fixed
+// step and returns what happened as bit flags, so the caller can react without the world
+// knowing about screens or sound. Nothing here allocates after createWorld returns.
+import { BALL, BUMPER, FIELD, FLIPPER, LAUNCH, LEVEL, LIVES, STEP, TARGET } from './config.js';
 
-export const KIND_BLOCK = 0;
-export const KIND_COIN = 1;
+export const EVENT_DRAIN = 1;
+export const EVENT_TARGET = 2;
+export const EVENT_BUMPER = 4;
+export const EVENT_LAUNCH = 8;
 
-export const EVENT_HIT = 1;
-export const EVENT_COIN = 2;
-export const EVENT_OVER = 4;
+export const STATE_READY = 'ready';
+export const STATE_PLAY = 'play';
+export const STATE_OVER = 'over';
 
-function overlaps(a, b) {
-  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
-}
+export function createWorld(random: () => number) {
+  const targets: { x: number; y: number; w: number; h: number; alive: boolean }[] = [];
+  const bumpers: { x: number; y: number; r: number; flash: number }[] = [];
+  const ball = { x: LAUNCH.x, y: FIELD.height - 40, vx: 0, vy: 0, stuck: true };
+  let state = STATE_READY;
+  let lives = LIVES;
+  let score = 0;
+  let level = 1;
+  let flipperL = false;
+  let flipperR = false;
+  let angleL = FLIPPER.restAngle;
+  let angleR = FLIPPER.restAngle;
 
-export function createWorld(random) {
-  const player = { x: 0, y: FIELD.groundY - PLAYER.height, width: PLAYER.width, height: PLAYER.height, invulnerable: 0 };
-  const items = [];
-  for (let index = 0; index < POOL_SIZE; index += 1) {
-    items.push({ active: false, kind: KIND_BLOCK, x: 0, y: 0, width: 0, height: 0, speed: 0 });
+  function resetTargets() {
+    targets.length = 0;
+    for (let i = 0; i < LEVEL.targetsToClear; i++) {
+      targets.push({ x: 120 + i * 48, y: 180, w: TARGET.width, h: TARGET.height, alive: true });
+    }
   }
-  const state = { player, items, score: 0, lives: LIVES, level: 1, elapsed: 0, blockTimer: 0, coinTimer: 0 };
+  resetTargets();
+  bumpers.push({ x: 240, y: 300, r: BUMPER.radius, flash: 0 });
+  bumpers.push({ x: 150, y: 420, r: BUMPER.radius, flash: 0 });
+  bumpers.push({ x: 330, y: 420, r: BUMPER.radius, flash: 0 });
 
-  function reset() {
-    player.x = (FIELD.width - player.width) / 2;
-    player.invulnerable = 0;
-    for (const item of items) item.active = false;
-    state.score = 0;
-    state.lives = LIVES;
-    state.level = 1;
-    state.elapsed = 0;
-    state.blockTimer = BLOCK.interval;
-    state.coinTimer = COIN.interval;
-  }
-
-  function freeItem() {
-    for (let index = 0; index < items.length; index += 1) if (!items[index].active) return items[index];
-    return null;
-  }
-
-  function spawnBlock() {
-    const item = freeItem();
-    if (item === null) return;
-    item.active = true;
-    item.kind = KIND_BLOCK;
-    item.width = BLOCK.minWidth + random() * (BLOCK.maxWidth - BLOCK.minWidth);
-    item.height = BLOCK.height;
-    item.x = random() * (FIELD.width - item.width);
-    item.y = -item.height;
-    item.speed = BLOCK.speed + BLOCK.speedPerLevel * (state.level - 1) + random() * BLOCK.speedJitter;
+  function launch() {
+    if (state !== STATE_READY && state !== STATE_PLAY) return;
+    ball.stuck = false;
+    ball.vx = -40;
+    ball.vy = -LAUNCH.speed;
+    state = STATE_PLAY;
   }
 
-  function spawnCoin() {
-    const item = freeItem();
-    if (item === null) return;
-    item.active = true;
-    item.kind = KIND_COIN;
-    item.width = COIN.size;
-    item.height = COIN.size;
-    item.x = random() * (FIELD.width - item.width);
-    item.y = -item.height;
-    item.speed = COIN.speed + COIN.speedPerLevel * (state.level - 1);
-  }
-
-  function blockInterval() {
-    return Math.max(BLOCK.minInterval, BLOCK.interval * BLOCK.intervalScale ** (state.level - 1));
-  }
-
-  /**
-   * One fixed step. `direction` is -1, 0 or 1 (left, still, right). With `harmless` set (the title
-   * screen's backdrop) things fall but nothing touches the player and nothing scores.
-   */
-  function step(dt, direction, harmless) {
+  function step(dt: number, held: { left: boolean; right: boolean }): number {
     let events = 0;
-    state.elapsed += dt;
-    state.level = Math.min(LEVEL.max, 1 + Math.floor(state.elapsed / LEVEL.seconds));
+    flipperL = held.left;
+    flipperR = held.right;
+    const targetAngleL = flipperL ? FLIPPER.activeAngle : FLIPPER.restAngle;
+    const targetAngleR = flipperR ? FLIPPER.activeAngle : FLIPPER.restAngle;
+    angleL += (targetAngleL - angleL) * Math.min(1, FLIPPER.speed * dt);
+    angleR += (targetAngleR - angleR) * Math.min(1, FLIPPER.speed * dt);
 
-    player.x = Math.min(FIELD.width - player.width, Math.max(0, player.x + direction * PLAYER.speed * dt));
-    if (player.invulnerable > 0) player.invulnerable = Math.max(0, player.invulnerable - dt);
-
-    state.blockTimer -= dt;
-    if (state.blockTimer <= 0) {
-      spawnBlock();
-      state.blockTimer += blockInterval();
-    }
-    state.coinTimer -= dt;
-    if (state.coinTimer <= 0) {
-      spawnCoin();
-      state.coinTimer += COIN.interval + random() * COIN.intervalJitter;
+    if (ball.stuck) {
+      ball.x = LAUNCH.x;
+      ball.y = FIELD.height - 40;
+      return events;
     }
 
-    for (let index = 0; index < items.length; index += 1) {
-      const item = items[index];
-      if (!item.active) continue;
-      item.y += item.speed * dt;
-      if (item.y > FIELD.groundY) {
-        item.active = false;
-        if (item.kind === KIND_BLOCK && !harmless) state.score += BLOCK.dodgePoints;
-        continue;
+    ball.vy += BALL.gravity * dt;
+    ball.vx *= BALL.friction;
+    ball.vy *= BALL.friction;
+    const speed = Math.hypot(ball.vx, ball.vy);
+    if (speed > BALL.maxSpeed) {
+      ball.vx *= BALL.maxSpeed / speed;
+      ball.vy *= BALL.maxSpeed / speed;
+    }
+    ball.x += ball.vx * dt;
+    ball.y += ball.vy * dt;
+
+    // Walls
+    if (ball.x - BALL.radius < FIELD.wall) { ball.x = FIELD.wall + BALL.radius; ball.vx = Math.abs(ball.vx) * BALL.restitution; }
+    if (ball.x + BALL.radius > FIELD.width - FIELD.wall) { ball.x = FIELD.width - FIELD.wall - BALL.radius; ball.vx = -Math.abs(ball.vx) * BALL.restitution; }
+    if (ball.y - BALL.radius < FIELD.wall) { ball.y = FIELD.wall + BALL.radius; ball.vy = Math.abs(ball.vy) * BALL.restitution; }
+
+    // Drain
+    if (ball.y - BALL.radius > FIELD.drainY) {
+      lives--;
+      events |= EVENT_DRAIN;
+      if (lives <= 0) { state = STATE_OVER; }
+      else { ball.stuck = true; ball.vx = 0; ball.vy = 0; state = STATE_READY; }
+      return events;
+    }
+
+    // Bumpers
+    for (const b of bumpers) {
+      const dx = ball.x - b.x;
+      const dy = ball.y - b.y;
+      const dist = Math.hypot(dx, dy);
+      const min = BALL.radius + b.r;
+      if (dist < min && dist > 0.001) {
+        const nx = dx / dist;
+        const ny = dy / dist;
+        ball.x = b.x + nx * min;
+        ball.y = b.y + ny * min;
+        const dot = ball.vx * nx + ball.vy * ny;
+        ball.vx -= 2 * dot * nx;
+        ball.vy -= 2 * dot * ny;
+        ball.vx *= BUMPER.restitution;
+        ball.vy *= BUMPER.restitution;
+        b.flash = BUMPER.flashMs;
+        score += 50;
+        events |= EVENT_BUMPER;
       }
-      if (harmless || !overlaps(item, player)) continue;
-      if (item.kind === KIND_COIN) {
-        item.active = false;
-        state.score += COIN.points;
-        events |= EVENT_COIN;
-      } else if (player.invulnerable === 0) {
-        item.active = false;
-        state.lives -= 1;
-        player.invulnerable = PLAYER.invulnerable;
-        events |= EVENT_HIT;
-        if (state.lives === 0) {
-          events |= EVENT_OVER;
-          break;
-        }
+      if (b.flash > 0) b.flash -= dt * 1000;
+    }
+
+    // Targets
+    for (const t of targets) {
+      if (!t.alive) continue;
+      if (ball.x + BALL.radius > t.x && ball.x - BALL.radius < t.x + t.w &&
+          ball.y + BALL.radius > t.y && ball.y - BALL.radius < t.y + t.h) {
+        t.alive = false;
+        score += 150;
+        events |= EVENT_TARGET;
+        ball.vy = -Math.abs(ball.vy) * TARGET.restitution - 120;
       }
     }
+    if (events & EVENT_TARGET && targets.every((t) => !t.alive)) {
+      level++;
+      score += 500;
+      resetTargets();
+    }
+
+    // Flippers (approximated as circles at the tip)
+    const flipperTips = [
+      { x: FLIPPER.pivotX + Math.cos(angleL) * FLIPPER.width, y: FLIPPER.pivotY + Math.sin(angleL) * FLIPPER.width, active: flipperL, angle },
+      { x: FLIPPER.rightPivotX + Math.cos(Math.PI - angleR) * FLIPPER.width, y: FLIPPER.pivotY + Math.sin(Math.PI - angleR) * FLIPPER.width, active: flipperR, angle },
+    ];
+    for (const tip of flipperTips) {
+      const dx = ball.x - tip.x;
+      const dy = ball.y - tip.y;
+      const dist = Math.hypot(dx, dy);
+      const min = BALL.radius + FLIPPER.height / 2;
+      if (dist < min && dist > 0.001) {
+        const nx = dx / dist;
+        const ny = dy / dist;
+        ball.x = tip.x + nx * min;
+        ball.y = tip.y + ny * min;
+        const dot = ball.vx * nx + ball.vy * ny;
+        ball.vx -= 2 * dot * nx;
+        ball.vy -= 2 * dot * ny;
+        const boost = tip.active ? FLIPPER.restitution : BALL.restitution;
+        ball.vx *= boost;
+        ball.vy *= boost;
+        if (tip.active && ball.vy > 0) ball.vy = -Math.abs(ball.vy) - 200;
+      }
+    }
+
     return events;
   }
 
-  reset();
-  return { state, reset, step };
+  return {
+    step,
+    launch,
+    get state() { return state; },
+    get lives() { return lives; },
+    get score() { return score; },
+    get level() { return level; },
+    get ball() { return ball; },
+    get targets() { return targets; },
+    get bumpers() { return bumpers; },
+    get angleL() { return angleL; },
+    get angleR() { return angleR; },
+  };
 }
