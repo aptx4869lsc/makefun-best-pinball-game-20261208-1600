@@ -10,12 +10,8 @@
 //     game_max_bytes: 50331648,
 //   }));
 //
-import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
-
-export interface Dossier {
-  [key: string]: unknown;
-}
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 export interface DossierOptions {
   text_max_bytes: number;
@@ -24,30 +20,33 @@ export interface DossierOptions {
   game_max_bytes: number;
 }
 
-export function buildDossier(outputDir: string, options: DossierOptions): Dossier {
-  const gameDir = join(outputDir, 'game');
-  const files: string[] = [];
-  let totalBytes = 0;
-  const walk = (dir: string) => {
-    for (const entry of readdirSync(dir)) {
-      const full = join(dir, entry);
-      const stat = statSync(full);
-      if (stat.isDirectory()) walk(full);
-      else {
-        files.push(relative(outputDir, full));
-        totalBytes += stat.size;
-      }
+export function buildDossier(outDir: string, opts: DossierOptions): string {
+  const gameDir = join(outDir, 'game');
+  const files = listFiles(gameDir);
+  const totalBytes = files.reduce((sum, f) => sum + f.size, 0);
+  const dossier = {
+    game: 'Neon Pinball',
+    engine: 'canvas2d',
+    files: files.length,
+    bytes: totalBytes,
+    text_max_bytes: opts.text_max_bytes,
+    screenshots: opts.screenshots,
+    caps: { game_max_files: opts.game_max_files, game_max_bytes: opts.game_max_bytes },
+    files_list: files.map((f) => f.path),
+  };
+  return JSON.stringify(dossier, null, 2);
+}
+
+function listFiles(dir: string): { path: string; size: number }[] {
+  const out: { path: string; size: number }[] = [];
+  const walk = (d: string) => {
+    for (const entry of readdirSync(d)) {
+      const full = join(d, entry);
+      const st = statSync(full);
+      if (st.isDirectory()) walk(full);
+      else out.push({ path: full.slice(dir.length + 1), size: st.size });
     }
   };
-  if (statSync(gameDir).isDirectory()) walk(gameDir);
-  return {
-    output_dir: outputDir,
-    game_files: files.length,
-    game_bytes: totalBytes,
-    text_max_bytes: options.text_max_bytes,
-    screenshots: options.screenshots,
-    game_max_files: options.game_max_files,
-    game_max_bytes: options.game_max_bytes,
-    files,
-  };
+  walk(dir);
+  return out;
 }

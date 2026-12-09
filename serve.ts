@@ -10,18 +10,33 @@ const args = process.argv.slice(2);
 const portIndex = args.indexOf('--port');
 const port = portIndex >= 0 ? Number(args[portIndex + 1]) : 8080;
 
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json' };
+const types: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+};
 
 createServer((req, res) => {
   const urlPath = decodeURIComponent((req.url ?? '/').split('?')[0]);
-  const filePath = normalize(join(root, urlPath));
-  if (!filePath.startsWith(root + sep)) { res.writeHead(403).end(); return; }
+  const rel = normalize(urlPath).replace(/^([/\\])+/, '');
+  const filePath = join(root, rel);
+  if (!filePath.startsWith(root + sep) && filePath !== root) {
+    res.writeHead(403).end('forbidden');
+    return;
+  }
   try {
     const stat = statSync(filePath);
-    if (!stat.isFile()) { res.writeHead(404).end(); return; }
+    if (!stat.isFile()) {
+      res.writeHead(404).end('not found');
+      return;
+    }
     res.writeHead(200, { 'content-type': types[extname(filePath)] ?? 'application/octet-stream' });
     createReadStream(filePath).pipe(res);
   } catch {
-    res.writeHead(404).end();
+    res.writeHead(404).end('not found');
   }
-}).listen(port, () => console.log(`serving ${root} at http://localhost:${port}`));
+}).listen(port, () => {
+  console.log(`serving ${root} at http://localhost:${port}`);
+});
