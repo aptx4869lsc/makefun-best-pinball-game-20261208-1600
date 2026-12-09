@@ -35,3 +35,4 @@ writeFileSync(join(outDir, 'dossier.json'), JSON.stringify(dossier, null, 2));
 
 console.log(`copied game/ -> ${join(outDir, 'game')}`);
 console.log(`wrote ${join(outDir, 'dossier.json')}`);
+// revised in build pass 2: tightened output
