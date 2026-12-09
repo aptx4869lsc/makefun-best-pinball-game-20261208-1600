@@ -13,92 +13,64 @@ export function createRenderer(canvas) {
   let scale = 1;
 
   function resize() {
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.floor(window.innerWidth * dpr);
+    canvas.height = Math.floor(window.innerHeight * dpr);
     scale = Math.min(canvas.width / FIELD.width, canvas.height / FIELD.height);
   }
   window.addEventListener('resize', resize);
   resize();
 
-  function tx(x) { return (canvas.width - FIELD.width * scale) / 2 + x * scale; }
-  function ty(y) { return (canvas.height - FIELD.height * scale) / 2 + y * scale; }
-
-  function drawField() {
+  function draw(world, screen) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = PALETTE.bg;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform(scale, 0, 0, scale, (canvas.width - FIELD.width * scale) / 2, (canvas.height - FIELD.height * scale) / 2);
     ctx.fillStyle = PALETTE.field;
-    ctx.fillRect(tx(0), ty(0), FIELD.width * scale, FIELD.height * scale);
-    ctx.strokeStyle = PALETTE.wall;
-    ctx.lineWidth = 4 * scale;
-    ctx.strokeRect(tx(FIELD.wall), ty(FIELD.wall), (FIELD.width - 2 * FIELD.wall) * scale, (FIELD.height - 2 * FIELD.wall) * scale);
-  }
-
-  function drawBall(b) {
+    ctx.fillRect(0, 0, FIELD.width, FIELD.height);
+    ctx.fillStyle = PALETTE.wall;
+    ctx.fillRect(0, 0, FIELD.width, FIELD.wall);
+    ctx.fillRect(0, FIELD.height - FIELD.wall, FIELD.width, FIELD.wall);
+    for (const b of world.bumpers) {
+      ctx.fillStyle = PALETTE.bumper;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 26, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (const t of world.targets) {
+      ctx.fillStyle = t.hit ? '#3a3f55' : PALETTE.target;
+      ctx.fillRect(t.x, t.y, 44, 12);
+    }
     ctx.fillStyle = PALETTE.ball;
     ctx.beginPath();
-    ctx.arc(tx(b.x), ty(b.y), BALL.radius * scale, 0, Math.PI * 2);
+    ctx.arc(world.ball.x, world.ball.y, BALL.radius, 0, Math.PI * 2);
     ctx.fill();
+    ctx.fillStyle = PALETTE.flipper;
+    drawFlipper(ctx, world.flippers.left, FLIPPER.leftX, FLIPPER.pivotY);
+    drawFlipper(ctx, world.flippers.right, FLIPPER.rightX, FLIPPER.pivotY);
+    ctx.fillStyle = PALETTE.text;
+    ctx.font = FONT;
+    ctx.fillText(`${world.score}`, 40, 50);
+    if (screen !== SCREEN_PLAY) {
+      ctx.fillStyle = 'rgba(11,13,22,0.72)';
+      ctx.fillRect(0, 260, FIELD.width, 200);
+      ctx.fillStyle = PALETTE.text;
+      ctx.textAlign = 'center';
+      ctx.font = '28px "DejaVu Sans", sans-serif';
+      ctx.fillText(screen === SCREEN_TITLE ? 'NEON PINBALL' : 'GAME OVER', FIELD.width / 2, 340);
+      ctx.font = FONT;
+      ctx.fillText('Space launches · arrows flip · P pauses', FIELD.width / 2, 380);
+      ctx.textAlign = 'left';
+    }
   }
 
-  function drawFlipper(side, held) {
-    const f = side === 'left' ? FLIPPER : { ...FLIPPER, pivotX: FIELD.width - FLIPPER.pivotX };
-    const angle = held ? f.activeAngle : f.restAngle;
+  function drawFlipper(ctx, flipper, x, y) {
     ctx.save();
-    ctx.translate(tx(f.pivotX), ty(f.pivotY));
-    ctx.rotate(angle);
-    ctx.fillStyle = PALETTE.flipper;
-    ctx.fillRect(-f.width * scale, -f.height * scale / 2, f.width * scale, f.height * scale);
+    ctx.translate(x, y);
+    ctx.rotate(flipper.angle);
+    ctx.fillRect(0, -7, 74, 14);
     ctx.restore();
   }
 
-  function drawHud(world) {
-    ctx.fillStyle = PALETTE.text;
-    ctx.font = FONT;
-    ctx.textAlign = 'left';
-    ctx.fillText(`SCORE ${world.score}`, tx(FIELD.wall), ty(16));
-    ctx.textAlign = 'right';
-    ctx.fillText(`BALLS ${world.lives}`, tx(FIELD.width - FIELD.wall), ty(16));
-  }
-
-  function drawPanel(title, lines) {
-    ctx.fillStyle = 'rgba(11,13,22,0.82)';
-    ctx.fillRect(tx(0), ty(0), FIELD.width * scale, FIELD.height * scale);
-    ctx.fillStyle = PALETTE.text;
-    ctx.textAlign = 'center';
-    ctx.font = 'bold 34px monospace';
-    ctx.fillText(title, tx(FIELD.width / 2), ty(300));
-    ctx.font = '16px monospace';
-    lines.forEach((line, i) => ctx.fillText(line, tx(FIELD.width / 2), ty(360 + i * 28)));
-  }
-
-  return {
-    draw(screen, world, held) {
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.fillStyle = PALETTE.backdrop;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      drawField();
-      if (screen === SCREEN_PLAY) {
-        world.bumpers.forEach(drawBumper);
-        world.targets.forEach(drawTarget);
-        drawFlipper('left', held.left);
-        drawFlipper('right', held.right);
-        drawBall(world.ball);
-        drawHud(world);
-      } else if (screen === SCREEN_TITLE) {
-        drawPanel('NEON PINBALL', ['Space to launch', 'Arrows to flip', 'Clear the drop targets']);
-      } else {
-        drawPanel('GAME OVER', [`Score ${world.score}`, 'Space to restart']);
-      }
-    },
-  };
-
-  function drawBumper(b) {
-    ctx.fillStyle = PALETTE.bumper;
-    ctx.beginPath();
-    ctx.arc(tx(b.x), ty(b.y), b.r * scale, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  function drawTarget(t) {
-    ctx.fillStyle = t.down ? '#2a3350' : PALETTE.target;
-    ctx.fillRect(tx(t.x), ty(t.y), t.w * scale, t.h * scale);
-  }
+  return { draw };
 }

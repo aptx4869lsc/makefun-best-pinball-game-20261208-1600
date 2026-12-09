@@ -13,15 +13,17 @@ const port = portIndex >= 0 ? Number(args[portIndex + 1]) : 8080;
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
 
 createServer((req, res) => {
-  const url = decodeURIComponent((req.url || '/').split('?')[0]);
-  const path = normalize(join(root, url === '/' ? 'index.html' : url));
-  if (!path.startsWith(root + sep)) { res.writeHead(403).end(); return; }
+  const path = normalize(join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname)));
+  if (!path.startsWith(root + sep)) {
+    res.writeHead(403).end();
+    return;
+  }
   try {
-    const stat = statSync(path);
-    if (!stat.isFile()) { res.writeHead(404).end(); return; }
-    res.writeHead(200, { 'content-type': types[extname(path)] || 'application/octet-stream' });
+    const file = statSync(path);
+    if (!file.isFile()) throw new Error();
+    res.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream' });
     createReadStream(path).pipe(res);
   } catch {
     res.writeHead(404).end();
   }
-}).listen(port, () => console.log(`Neon Pinball at http://localhost:${port}`));
+}).listen(port, () => console.log(`serving ${root} on http://localhost:${port}`));

@@ -10,40 +10,40 @@ import { createRenderer, SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render
 const canvas = document.getElementById('game');
 const renderer = createRenderer(canvas);
 const input = createInput(window);
-const random = createRandom(1);
-let world = createWorld(random);
+
+let world = createWorld(createRandom(1));
 let screen = SCREEN_TITLE;
 let last = performance.now();
-let acc = 0;
-
-function toTitle() {
-  world = createWorld(random);
-  screen = SCREEN_TITLE;
-}
 
 function frame(now) {
-  const dt = Math.min(0.1, (now - last) / 1000);
-  last = now;
-  acc += dt;
-  const actions = input.take();
-  if (actions & ACTION_PAUSE) screen = screen === SCREEN_PLAY ? SCREEN_TITLE : SCREEN_PLAY;
-  if (screen === SCREEN_TITLE && (actions & ACTION_LAUNCH)) {
-    world = createWorld(random);
+  const actions = input.takeActions();
+  if (actions & ACTION_PAUSE) {
+    screen = screen === SCREEN_PLAY ? SCREEN_TITLE : SCREEN_PLAY;
+  }
+  if (screen === SCREEN_PLAY) {
+    if (actions & ACTION_LAUNCH) {
+      world = createWorld(createRandom(1));
+    }
+    let events = 0;
+    let remaining = (now - last) / 1000;
+    while (remaining > 0) {
+      const dt = Math.min(STEP, remaining);
+      events |= world.step(dt, input.held);
+      remaining -= dt;
+    }
+    if (events & EVENT_DRAIN) {
+      world.lives -= 1;
+      if (world.lives <= 0) {
+        screen = SCREEN_OVER;
+      }
+    }
+  } else if (screen === SCREEN_TITLE && (actions & ACTION_LAUNCH)) {
+    world = createWorld(createRandom(1));
+    world.lives = 3;
     screen = SCREEN_PLAY;
   }
-  while (acc >= STEP) {
-    acc -= STEP;
-    if (screen === SCREEN_PLAY) {
-      const ev = world.step(input.held, actions & ACTION_LAUNCH ? STEP * 3 : 0);
-      if (ev & EVENT_DRAIN) {
-        world.lives -= 1;
-        if (world.lives <= 0) { screen = SCREEN_OVER; break; }
-        world.resetBall();
-      }
-      if (world.state === STATE_OVER) screen = SCREEN_OVER;
-    }
-  }
-  renderer.draw(screen, world, input.held);
+  last = now;
+  renderer.draw(world, screen);
   requestAnimationFrame(frame);
 }
 
