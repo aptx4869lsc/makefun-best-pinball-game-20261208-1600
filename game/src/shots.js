@@ -10,24 +10,31 @@ const START_SECONDS = 5;
 const PLAY_SECONDS = 26;
 const END_LIMIT_SECONDS = 600;
 
-export function runShot(name, world, renderer) {
+export function runShot(name, random) {
+  const world = createWorld(random);
   if (name === 'start') {
-    renderer.draw(world, SCREEN_TITLE);
-    return;
+    for (let i = 0; i < START_SECONDS / STEP; i++) world.step(STEP, { left: false, right: false });
+    return { screen: SCREEN_PLAY, world };
   }
   if (name === 'play') {
-    for (let i = 0; i < PLAY_SECONDS / STEP; i++) world.step(false, false);
-    renderer.draw(world, SCREEN_PLAY);
-    return;
-  }
-  if (name === 'end') {
-    let t = 0;
-    while (world.state !== EVENT_OVER && t < END_LIMIT_SECONDS) {
-      world.step(false, false);
-      t += STEP;
+    for (let i = 0; i < PLAY_SECONDS / STEP; i++) {
+      const held = autopilot(world);
+      world.step(STEP, held);
+      if (world.state === STATE_OVER) break;
     }
-    renderer.draw(world, SCREEN_OVER);
-    return;
+    return { screen: SCREEN_PLAY, world };
   }
-  renderer.draw(world, SCREEN_TITLE);
+  let held = { left: false, right: false };
+  for (let i = 0; i < END_LIMIT_SECONDS / STEP; i++) {
+    held = autopilot(world);
+    const ev = world.step(STEP, held);
+    if (ev & EVENT_OVER) return { screen: SCREEN_OVER, world };
+  }
+  return { screen: SCREEN_OVER, world };
+}
+
+function autopilot(world) {
+  const b = world.ball;
+  const left = b.x < FIELD.width / 2;
+  return { left, right: !left };
 }

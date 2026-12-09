@@ -14,7 +14,7 @@ export function createInput(target) {
       case 'ArrowLeft': case 'KeyA': held.left = true; break;
       case 'ArrowRight': case 'KeyD': held.right = true; break;
       case 'Space': queued |= ACTION_LAUNCH; break;
-      case 'KeyP': queued |= ACTION_PAUSE; break;
+      case 'KeyP': case 'Escape': queued |= ACTION_PAUSE; break;
       default: return;
     }
     e.preventDefault();
@@ -31,8 +31,8 @@ export function createInput(target) {
   target.addEventListener('keyup', onKeyUp);
   return {
     held,
-    takeQueued() { const q = queued; queued = 0; return q; },
-    destroy() {
+    takeActions() { const a = queued; queued = 0; return a; },
+    dispose() {
       target.removeEventListener('keydown', onKeyDown);
       target.removeEventListener('keyup', onKeyUp);
     },

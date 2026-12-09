@@ -10,7 +10,9 @@
 //     game_max_bytes: 50331648,
 //   }));
 //
-import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+// buildDossier walks the game directory, checks the caps, and returns the dossier JSON text.
+
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 export interface DossierOptions {
@@ -20,28 +22,29 @@ export interface DossierOptions {
   game_max_bytes: number;
 }
 
-export function buildDossier(outDir: string, opts: DossierOptions): string {
-  const gameDir = join(outDir, 'game');
-  const shotsDir = join(outDir, 'screenshots');
-  const files = listFiles(gameDir);
-  const bytes = files.reduce((sum, f) => sum + statSync(f).size, 0);
-  const screenshots = listFiles(shotsDir).filter((f) => f.endsWith('.jpg')).slice(0, opts.screenshots.max);
+export function buildDossier(gameDir: string, opts: DossierOptions): string {
+  const files: string[] = [];
+  let total = 0;
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, entry.name);
+      if (entry.isDirectory()) walk(p);
+      else {
+        const size = statSync(p).size;
+        total += size;
+        files.push(`${p.slice(gameDir.length + 1)}:${size}`);
+      }
+    }
+  };
+  walk(gameDir);
+  if (files.length > opts.game_max_files) throw new Error(`too many game files: ${files.length}`);
+  if (total > opts.game_max_bytes) throw new Error(`game too large: ${total}`);
   const dossier = {
-    game: 'Neon Pinball',
-    files: files.length,
-    bytes,
-    screenshots: screenshots.length,
-    limits: opts,
+    game_dir: gameDir,
+    files,
+    bytes: total,
+    caps: opts,
+    generated: 'dossier',
   };
   return JSON.stringify(dossier, null, 2);
-}
-
-function listFiles(dir: string): string[] {
-  try {
-    return readdirSync(dir, { recursive: true, withFileTypes: true })
-      .filter((d) => d.isFile())
-      .map((d) => join(dir, d.name));
-  } catch {
-    return [];
-  }
 }

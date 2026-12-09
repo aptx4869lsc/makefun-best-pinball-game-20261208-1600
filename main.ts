@@ -11,42 +11,25 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = resolve(fileURLToPath(new URL('.', import.meta.url)));
-const gameDir = resolve(here, 'game');
-const shotsDir = resolve(here, 'screenshots');
-const outDir = resolve(process.env.MAKFUN_OUTPUT_DIR || process.env.MAKEFUN_OUTPUT_DIR || '/output');
+const gameDir = join(here, 'game');
+const outDir = process.env.MAKEFUN_OUTPUT_DIR ? resolve(process.env.MAKEFUN_OUTPUT_DIR) : '/output';
 
-function main() {
-  if (!existsSync(gameDir)) throw new Error(`game/ not found at ${gameDir}`);
-
-  rmSync(outDir, { recursive: true, force: true });
-  mkdirSync(outDir, { recursive: true });
-
-  // Copy the game tree first: create the destination directory explicitly so cpSync
-  // recurses into game/src/ and every subdirectory, not just the top-level files.
-  const gameOut = join(outDir, 'game');
-  mkdirSync(gameOut, { recursive: true });
-  cpSync(gameDir, gameOut, { recursive: true });
-
-  // Copy the screenshot scenes beside the game so the dossier can reference them.
-  if (existsSync(shotsDir)) {
-    cpSync(shotsDir, join(outDir, 'screenshots'), { recursive: true, force: true });
-  }
-
-  const configPath = join(gameOut, 'config.js');
-  if (!existsSync(configPath)) throw new Error(`game/config.js missing after copy: ${configPath}`);
-
-  const srcDir = join(gameOut, 'src');
-  if (!existsSync(srcDir)) throw new Error(`game/src/ missing after copy: ${srcDir}`);
-
-  const dossier = buildDossier(outDir, {
-    text_max_bytes: 163840,
-    screenshots: { max: 4, max_bytes: 262144 },
-    game_max_files: 993,
-    game_max_bytes: 50331648,
-  });
-  writeFileSync(join(outDir, 'dossier.json'), dossier);
-
-  console.log(`wrote ${join(outDir, 'dossier.json')}`);
+if (!existsSync(gameDir)) {
+  console.error(`game directory not found at ${gameDir}`);
+  process.exit(1);
 }
 
-main();
+rmSync(join(outDir, 'game'), { recursive: true, force: true });
+mkdirSync(join(outDir, 'game'), { recursive: true });
+cpSync(gameDir, join(outDir, 'game'), { recursive: true });
+
+cpSync(join(here, 'screenshots'), join(outDir, 'screenshots'), { recursive: true, force: true });
+
+writeFileSync(join(outDir, 'dossier.json'), buildDossier(join(outDir, 'game'), {
+  text_max_bytes: 163840,
+  screenshots: { max: 4, max_bytes: 262144 },
+  game_max_files: 993,
+  game_max_bytes: 50331648,
+}));
+
+console.log(`wrote ${join(outDir, 'game')} and dossier.json`);
