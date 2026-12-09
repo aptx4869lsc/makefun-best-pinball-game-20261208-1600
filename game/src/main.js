@@ -10,45 +10,40 @@ import { createRenderer, SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render
 const canvas = document.getElementById('game');
 const renderer = createRenderer(canvas);
 const input = createInput(window);
-
-const params = new URLSearchParams(location.search);
-const seed = Number(params.get('seed') || 1);
-const shot = params.get('shot') || '';
-
-let world = createWorld(seed);
+const world = createWorld({ seed: 1 });
 let screen = SCREEN_TITLE;
-let last = performance.now();
 let acc = 0;
+let last = performance.now();
 
-function toTitle() { screen = SCREEN_TITLE; }
-
-function step(now) {
+function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   acc += dt;
   let steps = 0;
-  while (acc >= STEP && steps < 5) {
-    const actions = input.takeActions();
-    if (screen === SCREEN_TITLE) {
-      if (actions & ACTION_LAUNCH) { screen = SCREEN_PLAY; world = createWorld(seed); }
-    } else if (screen === SCREEN_PLAY) {
-      if (actions & ACTION_PAUSE) { /* paused: no step */ }
-      else {
-        const ev = world.step(input.held, actions);
-        if (ev & EVENT_DRAIN) {
-          if (world.lives > 0) world.launch();
-          else { screen = SCREEN_OVER; }
-        }
-        if (world.state === STATE_OVER) screen = SCREEN_OVER;
+  while (acc >= STEP && steps < 6) {
+    if (screen === SCREEN_PLAY) {
+      const acts = input.takeActions();
+      if (acts & ACTION_PAUSE) {
+        screen = SCREEN_TITLE;
       }
-    } else if (screen === SCREEN_OVER) {
-      if (actions & ACTION_LAUNCH) toTitle();
+      world.step(input.held, 0);
+      if (world.state === STATE_OVER) screen = SCREEN_OVER;
+    } else {
+      const acts = input.takeActions();
+      if (acts & ACTION_LAUNCH && screen === SCREEN_TITLE) {
+        world.launch();
+        screen = SCREEN_PLAY;
+      }
+      if (acts & ACTION_PAUSE && screen === SCREEN_OVER) {
+        world.reset();
+        screen = SCREEN_TITLE;
+      }
     }
     acc -= STEP;
-    steps++;
+    steps += 1;
   }
   renderer.draw(world, screen);
-  requestAnimationFrame(step);
+  requestAnimationFrame(frame);
 }
 
-requestAnimationFrame(step);
+requestAnimationFrame(frame);

@@ -10,9 +10,9 @@ const START_SECONDS = 5;
 const PLAY_SECONDS = 26;
 const END_LIMIT_SECONDS = 600;
 
-export function runShot(name, seed) {
-  if (name === 'start') return { screen: SCREEN_TITLE, seconds: START_SECONDS };
-  if (name === 'play') return { screen: SCREEN_PLAY, seconds: PLAY_SECONDS };
-  if (name === 'end') return { screen: SCREEN_OVER, seconds: END_LIMIT_SECONDS };
-  return { screen: SCREEN_TITLE, seconds: START_SECONDS };
+export function runShot(name, world) {
+  if (name === 'start') return { screen: SCREEN_TITLE, steps: START_SECONDS };
+  if (name === 'play') return { screen: SCREEN_PLAY, steps: PLAY_SECONDS };
+  if (name === 'end') return { screen: SCREEN_OVER, steps: END_LIMIT_SECONDS };
+  return { screen: SCREEN_PLAY, steps: PLAY_SECONDS };
 }

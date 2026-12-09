@@ -10,18 +10,29 @@ const args = process.argv.slice(2);
 const portIndex = args.indexOf('--port');
 const port = portIndex >= 0 ? Number(args[portIndex + 1]) : 8080;
 
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
+const types = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+};
 
 createServer((req, res) => {
-  const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
-  const rel = normalize(join(root, urlPath));
-  if (!rel.startsWith(root + sep)) { res.writeHead(403).end(); return; }
-  try {
-    const stat = statSync(rel);
-    if (!stat.isFile()) { res.writeHead(404).end(); return; }
-    res.writeHead(200, { 'content-type': types[extname(rel)] || 'application/octet-stream' });
-    createReadStream(rel).pipe(res);
-  } catch {
-    res.writeHead(404).end();
+  const url = decodeURIComponent(req.url.split('?')[0]);
+  const path = normalize(join(root, url));
+  if (!path.startsWith(root + sep) && path !== root) {
+    res.writeHead(403).end('forbidden');
+    return;
   }
-}).listen(port, () => console.log(`serving ${root} at http://localhost:${port}`));
+  try {
+    const stat = statSync(path === root ? root : path);
+    if (!stat.isFile()) {
+      res.writeHead(404).end('not found');
+      return;
+    }
+    res.writeHead(200, { 'content-type': types[extname(path)] || 'application/octet-stream' });
+    createReadStream(path).pipe(res);
+  } catch {
+    res.writeHead(404).end('not found');
+  }
+}).listen(port, () => console.log('serving game/ on http://localhost:' + port));

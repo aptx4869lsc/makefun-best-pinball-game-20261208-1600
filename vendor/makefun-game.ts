@@ -13,48 +13,29 @@
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-export interface DossierOptions {
-  text_max_bytes: number;
-  screenshots: { max: number; max_bytes: number };
-  game_max_files: number;
-  game_max_bytes: number;
-}
-
-export interface Dossier {
-  game_dir: string;
-  files: number;
-  bytes: number;
-  text_max_bytes: number;
-  screenshots: { max: number; max_bytes: number };
-  game_max_files: number;
-  game_max_bytes: number;
-  shots: { name: string; query: string }[];
-}
-
-function walk(dir: string): string[] {
-  const out: string[] = [];
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const p = join(dir, entry.name);
-    if (entry.isDirectory()) out.push(...walk(p));
-    else out.push(p);
-  }
-  return out;
-}
-
-export function buildDossier(outDir: string, opts: DossierOptions): Dossier {
+export function buildDossier(outDir, opts) {
   const gameDir = join(outDir, 'game');
-  const files = walk(gameDir);
-  let bytes = 0;
-  for (const f of files) bytes += statSync(f).size;
-  const shots = JSON.parse(readFileSync(join(outDir, 'shots.json'), 'utf8')) as { name: string; query: string }[];
+  const files = listFiles(gameDir);
+  const bytes = files.reduce((n, f) => n + statSync(join(gameDir, f)).size, 0);
   return {
-    game_dir: gameDir,
-    files: files.length,
-    bytes,
-    text_max_bytes: opts.text_max_bytes,
-    screenshots: opts.screenshots,
-    game_max_files: opts.game_max_files,
-    game_max_bytes: opts.game_max_bytes,
-    shots,
+    out_dir: outDir,
+    game_files: files.length,
+    game_bytes: bytes,
+    caps: {
+      text_max_bytes: opts.text_max_bytes,
+      screenshots: opts.screenshots,
+      game_max_files: opts.game_max_files,
+      game_max_bytes: opts.game_max_bytes,
+    },
+    files,
   };
+}
+
+function listFiles(dir, acc = []) {
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) listFiles(p, acc);
+    else acc.push(p.slice(dir.length + 1));
+  }
+  return acc;
 }
